@@ -13,88 +13,921 @@
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   
   <style>
-    tr.row-duplicate td { background-color: #ffebd7 !important; }
-    :root { --bg-login: #d4efff; --primary-blue: #0b1f8c; --text-dark: #333333; --text-gray: #666666; --input-bg: #f4f6f8; --border-color: #e5e8ec; --success-green: #27ae60; --danger: #e74c3c; --warning: #f39c12; }
-    body { font-family: 'Manrope', Arial, sans-serif; margin: 0; padding: 0; min-height: 100vh; background-color: var(--bg-login); box-sizing: border-box; -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; }
-    input, textarea { -webkit-user-select: text; -moz-user-select: text; -ms-user-select: text; user-select: text; }
-    
-    .login-wrapper { width: 100%; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; box-sizing: border-box; background: var(--bg-login); position: absolute; top: 0; left: 0; z-index: 10; }
-    .login-header { text-align: center; margin-bottom: 30px; }
-    .login-header img { max-width: 90px; margin-bottom: 15px; }
-    .login-header h1 { font-size: 24px; font-weight: 800; color: var(--primary-blue); margin: 0; text-transform: uppercase; }
-    .login-card { background-color: #ffffff; width: 100%; max-width: 480px; border-radius: 12px; padding: 40px 50px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); box-sizing: border-box; }
-    .login-card h2 { text-align: center; color: var(--primary-blue); font-size: 20px; font-weight: 800; margin: 0 0 30px 0; }
-    .form-group { display: flex; flex-direction: column; margin-bottom: 20px; position: relative; }
-    .form-group label { font-weight: 600; font-size: 13px; color: var(--text-gray); margin-bottom: 8px; }
-    .form-control { width: 100%; padding: 14px 16px; border: 1px solid #ccc; border-radius: 6px; font-family: 'Manrope', sans-serif; font-size: 14px; outline: none; box-sizing: border-box;}
-    .form-control:focus { border-color: var(--primary-blue); box-shadow: 0 0 0 3px rgba(11,31,140,0.1); }
-    .password-toggle { position: absolute; right: 15px; top: 40px; cursor: pointer; color: #999; font-size: 12px; font-weight: 700; }
-    .btn-submit { background-color: var(--primary-blue); color: white; width: 100%; padding: 14px; border: none; border-radius: 30px; font-size: 15px; font-weight: 700; cursor: pointer; text-transform: uppercase; margin-top: 10px; margin-bottom: 25px; transition: 0.2s; }
-    .btn-submit:hover { background-color: #081666; }
-    .login-footer { font-size: 12px; color: #666; text-align: center; line-height: 1.6; }
+    /* ==========================================================================
+       LIQUID GLASS DESIGN SYSTEM (Inspired by iyinchao/liquid-glass-studio)
+       Optical Refraction, Fresnel Specular Rim, Multi-layer Frosted Translucency
+       ========================================================================== */
+    :root {
+      --bg-login: #dceeff;
+      --primary-blue: #0b1f8c;
+      --primary-blue-glow: rgba(11, 31, 140, 0.25);
+      --accent-cyan: #0ea5e9;
+      --text-dark: #162036;
+      --text-gray: #52607a;
+      --input-bg: rgba(255, 255, 255, 0.62);
+      --border-color: rgba(11, 31, 140, 0.12);
+      --success-green: #16a34a;
+      --danger: #dc2626;
+      --warning: #d97706;
 
-    .dashboard-container { display: none; background-color: #ffffff; width: 95%; max-width: 1600px; border-radius: 12px; padding: 40px; box-shadow: 0 10px 40px rgba(0,0,0,0.08); margin: 40px auto; position: relative; z-index: 5; box-sizing: border-box; flex-direction: column; }
-    .dash-header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 15px; margin-bottom: 15px; width: 100%; }
-    .dash-title { color: var(--primary-blue); margin: 0; font-weight: 800; font-size: 22px; text-transform: uppercase; }
-    .user-badge { font-weight: 700; background: var(--input-bg); padding: 10px 20px; border-radius: 30px; }
-    .btn-logout { color: var(--danger); font-weight: 700; text-decoration: none; margin-left: 15px; cursor: pointer; }
+      /* Liquid Glass Surface Tokens - Light */
+      --lg-surface: rgba(255, 255, 255, 0.64);
+      --lg-surface-strong: rgba(255, 255, 255, 0.80);
+      --lg-surface-subtle: rgba(255, 255, 255, 0.44);
+      --lg-border-light: rgba(255, 255, 255, 0.88);
+      --lg-border-edge: rgba(11, 31, 140, 0.12);
+      --lg-specular-top: inset 0 1.5px 1px rgba(255, 255, 255, 0.95);
+      --lg-specular-bottom: inset 0 -1.5px 3px rgba(11, 31, 140, 0.06);
+      --lg-shadow: 0 24px 60px rgba(11, 31, 140, 0.11), 0 4px 16px rgba(15, 23, 42, 0.05);
+      --lg-shadow-sm: 0 8px 24px rgba(11, 31, 140, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+      --lg-glare: linear-gradient(135deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.08) 45%, rgba(255, 255, 255, 0.25) 100%);
+      --lg-blur: blur(28px) saturate(190%);
+      --lg-blur-sm: blur(16px) saturate(175%);
+    }
 
-    .tab-nav { display: flex; gap: 10px; border-bottom: 2px solid var(--border-color); margin-bottom: 25px; width: 100%; }
-    .tab-btn { background: transparent; border: none; padding: 12px 25px; font-size: 16px; font-weight: 800; font-family: 'Manrope', sans-serif; color: var(--text-gray); cursor: pointer; position: relative; bottom: -2px; }
-    .tab-btn.active { color: var(--primary-blue); border-bottom: 3px solid var(--primary-blue); }
+    * {
+      box-sizing: border-box;
+    }
 
-    .tab-content { display: none; width: 100%; }
-    .tab-content.active { display: block; }
+    body {
+      font-family: 'Manrope', -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #d7ebff 0%, #eef6ff 48%, #dce7ff 100%);
+      color: var(--text-dark);
+      overflow-x: hidden;
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+      user-select: none;
+      transition: background 0.45s ease, color 0.35s ease;
+    }
 
-    .super-admin-toolbar { display: none; background: #0a1f35; color: white; padding: 15px 20px; border-radius: 10px; margin-bottom: 25px; align-items: center; justify-content: space-between; width: 100%; box-sizing: border-box; }
-    .super-admin-toolbar select { padding: 8px 15px; border-radius: 6px; font-family: 'Manrope', sans-serif; font-weight: 700; outline: none; }
-    .mkt-toolbar { display: flex; background: #e8f4fc; padding: 15px 20px; border-radius: 10px; margin-bottom: 20px; align-items: center; justify-content: space-between; border: 1px solid var(--primary-blue); width: 100%; box-sizing: border-box; }
-    #exportBlock { display: none; background: #e8f4fc; padding: 15px; border-radius: 8px; margin-bottom: 20px; align-items: center; gap: 15px; width: 100%; box-sizing: border-box; }
+    input, textarea, select {
+      -webkit-user-select: text;
+      -moz-user-select: text;
+      -ms-user-select: text;
+      user-select: text;
+    }
 
-    .summary-table { width: 100%; border-collapse: collapse; }
-    .summary-table th { background: #f4f6f8; color: #ffffff; padding: 10px; font-size: 13px; text-align: center; border-bottom: 1px solid var(--border-color); }
-    .summary-table td { padding: 10px; border-bottom: 1px solid #ddd; text-align: center; font-size: 14px; }
+    /* Custom Liquid Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(11, 31, 140, 0.04);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(11, 31, 140, 0.22);
+      border-radius: 999px;
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(11, 31, 140, 0.4);
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
 
-    .table-container { width: 100%; border: 1px solid var(--border-color); border-radius: 8px; margin-bottom: 20px; overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; margin-top: 0; }
-    th { position: sticky; top: 0; z-index: 10; background: var(--input-bg); color: var(--text-dark); padding: 14px 10px; font-size: 13px; font-weight: 800; border: 1px solid var(--border-color); border-top: none; text-align: center; }
-    td { padding: 12px 10px; border: 1px solid var(--border-color); text-align: center; font-size: 13px; vertical-align: middle; }
-    
-    .input-budget { width: 110px; padding: 8px; border: 2px solid #3498db; border-radius: 6px; text-align: right; font-weight: 800; color: var(--danger); font-family: 'Manrope', sans-serif; outline: none;}
-    .input-note { width: 90%; padding: 8px; border: 1px solid var(--border-color); border-radius: 6px; font-family: 'Manrope', sans-serif; }
-    
-    .btn-action { padding: 8px 12px; border: none; border-radius: 6px; font-family: 'Manrope', sans-serif; font-weight: 700; color: white; cursor: pointer; margin: 2px; font-size: 12px; white-space: nowrap;}
-    .btn-approve { background: var(--success-green); }
-    .btn-reject { background: var(--danger); }
-    .btn-sendmail { background: #8e44ad; }
-    .btn-view { background: #3498db; font-size: 14px; border-radius: 50%; width: 32px; height: 32px; padding: 0; color: white; cursor: pointer;}
-    .btn-draft { background: #2980b9; } 
+    /* ==========================================================================
+       AMBIENT FLUID MESH BACKGROUND (Refraction Backdrop)
+       ========================================================================== */
+    .liquid-ambient-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .liquid-orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(75px);
+      opacity: 0.72;
+      animation: liquidFloat 18s ease-in-out infinite alternate;
+      will-change: transform;
+    }
+    .liquid-orb.orb-1 {
+      width: 520px;
+      height: 520px;
+      top: -120px;
+      left: -100px;
+      background: radial-gradient(circle, rgba(56, 189, 248, 0.55) 0%, rgba(11, 31, 140, 0.25) 70%, transparent 100%);
+    }
+    .liquid-orb.orb-2 {
+      width: 600px;
+      height: 600px;
+      bottom: -160px;
+      right: -120px;
+      background: radial-gradient(circle, rgba(99, 102, 241, 0.42) 0%, rgba(14, 165, 233, 0.25) 65%, transparent 100%);
+      animation-delay: -6s;
+      animation-duration: 22s;
+    }
+    .liquid-orb.orb-3 {
+      width: 420px;
+      height: 420px;
+      top: 38%;
+      left: 42%;
+      background: radial-gradient(circle, rgba(186, 230, 253, 0.75) 0%, rgba(125, 211, 252, 0.22) 70%, transparent 100%);
+      animation-delay: -11s;
+      animation-duration: 25s;
+    }
 
-    .row-approved { background-color: #eafaf1; border-left: 5px solid #27ae60; }
-    .row-rejected { background-color: #ffebee; border-left: 5px solid var(--danger); opacity: 0.8;}
-    .row-rejected:hover { opacity: 1; transition: 0.2s; }
-    .op-kpi { background-color: #f5eef8; opacity: 0.85; border-left: 5px solid #8e44ad; }
-    
-    .row-truythu { background-color: #ffb3b3 !important; border-left: 6px solid #900000 !important; }
-    .row-truythu td { opacity: 1 !important; }
-    .row-truythu:hover { background-color: #ff9999 !important; transition: 0.2s; }
+    @keyframes liquidFloat {
+      0% { transform: translate3d(0, 0, 0) scale(1); }
+      50% { transform: translate3d(36px, -28px, 0) scale(1.06); }
+      100% { transform: translate3d(-24px, 32px, 0) scale(0.96); }
+    }
 
-    .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 1000; }
-    .modal-card { background: #fff; width: 1000px; max-width: 95%; max-height: 90vh; overflow-y: auto; border-radius: 12px; padding: 30px; position: relative; box-shadow: 0 10px 40px rgba(0,0,0,0.2); }
-    .btn-close { position: absolute; top: 15px; right: 20px; font-size: 28px; cursor: pointer; background: none; border: none; color: #888; }
-    .modal-header { font-size: 22px; font-weight: 800; color: var(--primary-blue); margin-bottom: 20px; text-transform: uppercase;}
+    /* ==========================================================================
+       LOGIN SCREEN (LIQUID GLASS PORTAL)
+       ========================================================================== */
+    .login-wrapper {
+      width: 100%;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: transparent;
+      position: relative;
+      z-index: 10;
+    }
 
-    .loading-overlay { display: none; position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:9999; justify-content:center; align-items:center; font-weight:800; color:#fff; font-size: 18px; flex-direction: column; gap:15px;}
+    .login-header {
+      text-align: center;
+      margin-bottom: 28px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
 
-    /* --- CSS NÚT GẠT SÁNG/TỐI --- */
+    .login-header img {
+      max-width: 96px;
+      padding: 12px 22px;
+      border-radius: 999px;
+      background: var(--lg-surface-strong);
+      backdrop-filter: var(--lg-blur-sm);
+      -webkit-backdrop-filter: var(--lg-blur-sm);
+      border: 1px solid var(--lg-border-light);
+      box-shadow: var(--lg-specular-top), var(--lg-shadow-sm);
+    }
+
+    .login-header h1 {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--primary-blue);
+      margin: 0;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      text-shadow: 0 2px 12px rgba(255, 255, 255, 0.8);
+    }
+
+    .login-card {
+      position: relative;
+      background: var(--lg-glare), var(--lg-surface);
+      backdrop-filter: var(--lg-blur);
+      -webkit-backdrop-filter: var(--lg-blur);
+      width: 100%;
+      max-width: 470px;
+      border-radius: 30px;
+      padding: 42px 46px;
+      border: 1px solid var(--lg-border-light);
+      box-shadow: var(--lg-specular-top), var(--lg-specular-bottom), var(--lg-shadow);
+      overflow: hidden;
+    }
+
+    .login-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 30px;
+      padding: 1px;
+      background: linear-gradient(145deg, rgba(255,255,255,0.95), rgba(255,255,255,0.15) 50%, rgba(11,31,140,0.15));
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+    }
+
+    .login-card h2 {
+      text-align: center;
+      color: var(--primary-blue);
+      font-size: 19px;
+      font-weight: 800;
+      margin: 0 0 28px 0;
+      letter-spacing: 0.3px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      margin-bottom: 20px;
+      position: relative;
+    }
+
+    .form-group label {
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--text-dark);
+      margin-bottom: 8px;
+      padding-left: 4px;
+    }
+
+    .form-control {
+      width: 100%;
+      padding: 13px 16px;
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(11, 31, 140, 0.16);
+      border-radius: 14px;
+      font-family: 'Manrope', sans-serif;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-dark);
+      outline: none;
+      box-shadow: inset 0 2px 4px rgba(15, 23, 42, 0.04), 0 1px 0 rgba(255, 255, 255, 0.8);
+      transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .form-control:focus {
+      background: rgba(255, 255, 255, 0.92);
+      border-color: var(--primary-blue);
+      box-shadow: 0 0 0 4px rgba(11, 31, 140, 0.12), inset 0 1px 2px rgba(255, 255, 255, 0.9);
+    }
+
+    .password-toggle {
+      position: absolute;
+      right: 14px;
+      top: 38px;
+      cursor: pointer;
+      color: var(--primary-blue);
+      background: rgba(11, 31, 140, 0.08);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      transition: 0.2s;
+    }
+    .password-toggle:hover {
+      background: rgba(11, 31, 140, 0.16);
+    }
+
+    .btn-submit {
+      background: linear-gradient(135deg, #132cb8 0%, #0b1f8c 60%, #07145e 100%);
+      color: #ffffff;
+      width: 100%;
+      padding: 15px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 999px;
+      font-family: 'Manrope', sans-serif;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      cursor: pointer;
+      text-transform: uppercase;
+      margin-top: 8px;
+      margin-bottom: 24px;
+      box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.45), 0 10px 25px rgba(11, 31, 140, 0.28);
+      transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .btn-submit:hover {
+      transform: translateY(-2px);
+      box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.6), 0 14px 30px rgba(11, 31, 140, 0.38);
+      filter: brightness(1.06);
+    }
+    .btn-submit:active {
+      transform: translateY(0) scale(0.985);
+    }
+
+    .login-footer {
+      font-size: 12px;
+      color: var(--text-gray);
+      text-align: center;
+      line-height: 1.65;
+      padding-top: 16px;
+      border-top: 1px solid rgba(11, 31, 140, 0.08);
+    }
+
+    /* ==========================================================================
+       MAIN DASHBOARD CONTAINER (LIQUID GLASS WORKSPACE)
+       ========================================================================== */
+    .dashboard-container {
+      display: none;
+      background: var(--lg-glare), var(--lg-surface);
+      backdrop-filter: var(--lg-blur);
+      -webkit-backdrop-filter: var(--lg-blur);
+      width: 96%;
+      max-width: 1640px;
+      border-radius: 30px;
+      padding: 32px 36px;
+      border: 1px solid var(--lg-border-light);
+      box-shadow: var(--lg-specular-top), var(--lg-specular-bottom), var(--lg-shadow);
+      margin: 28px auto 48px auto;
+      position: relative;
+      z-index: 5;
+      flex-direction: column;
+    }
+
+    .dash-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      padding-bottom: 20px;
+      margin-bottom: 22px;
+      width: 100%;
+      border-bottom: 1px solid rgba(11, 31, 140, 0.10);
+    }
+
+    .dash-header-left {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .dash-header-left img {
+      padding: 6px 12px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 4px 12px rgba(11, 31, 140, 0.06);
+    }
+
+    .dash-title {
+      color: var(--primary-blue);
+      margin: 0;
+      font-weight: 800;
+      font-size: 21px;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+
+    .user-badge {
+      font-weight: 700;
+      font-size: 13.5px;
+      color: var(--text-dark);
+      background: rgba(255, 255, 255, 0.68);
+      backdrop-filter: var(--lg-blur-sm);
+      -webkit-backdrop-filter: var(--lg-blur-sm);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: var(--lg-specular-top), 0 4px 14px rgba(11, 31, 140, 0.06);
+      padding: 9px 18px;
+      border-radius: 999px;
+    }
+
+    .btn-logout {
+      color: var(--danger);
+      font-weight: 800;
+      font-size: 13px;
+      text-decoration: none;
+      margin-left: 4px;
+      cursor: pointer;
+      padding: 9px 18px;
+      border-radius: 999px;
+      background: rgba(220, 38, 38, 0.09);
+      border: 1px solid rgba(220, 38, 38, 0.22);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+      transition: all 0.2s ease;
+    }
+    .btn-logout:hover {
+      background: var(--danger);
+      color: #ffffff;
+      box-shadow: 0 6px 18px rgba(220, 38, 38, 0.28);
+      transform: translateY(-1px);
+    }
+
+    /* ==========================================================================
+       LIQUID GLASS SEGMENTED TAB NAVIGATION
+       ========================================================================== */
+    .tab-nav {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 6px;
+      border-radius: 999px;
+      background: rgba(11, 31, 140, 0.06);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.75);
+      box-shadow: inset 0 2px 6px rgba(11, 31, 140, 0.07), 0 2px 8px rgba(255, 255, 255, 0.5);
+      margin-bottom: 24px;
+      width: fit-content;
+      max-width: 100%;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 10px 22px;
+      font-size: 14px;
+      font-weight: 800;
+      font-family: 'Manrope', sans-serif;
+      color: var(--text-gray);
+      cursor: pointer;
+      position: relative;
+      bottom: 0;
+      transition: all 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .tab-btn:hover {
+      color: var(--primary-blue);
+      background: rgba(255, 255, 255, 0.45);
+    }
+    .tab-btn.active {
+      color: var(--primary-blue);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.78) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.95);
+      box-shadow: inset 0 1.5px 1px #ffffff, 0 6px 18px rgba(11, 31, 140, 0.12);
+    }
+
+    .tab-content {
+      display: none;
+      width: 100%;
+      animation: fadeGlassIn 0.3s ease;
+    }
+    .tab-content.active {
+      display: block;
+    }
+
+    @keyframes fadeGlassIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ==========================================================================
+       TOOLBARS, SEARCH & LIQUID GLASS BANNERS
+       ========================================================================== */
+    .super-admin-toolbar {
+      display: none;
+      background: linear-gradient(135deg, rgba(10, 25, 58, 0.86) 0%, rgba(18, 45, 98, 0.82) 100%);
+      backdrop-filter: var(--lg-blur-sm);
+      -webkit-backdrop-filter: var(--lg-blur-sm);
+      color: white;
+      padding: 14px 22px;
+      border-radius: 18px;
+      margin-bottom: 22px;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      border: 1px solid rgba(102, 178, 255, 0.35);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 10px 28px rgba(10, 25, 58, 0.18);
+    }
+
+    .super-admin-toolbar select {
+      padding: 8px 16px;
+      border-radius: 12px;
+      font-family: 'Manrope', sans-serif;
+      font-weight: 700;
+      outline: none;
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      backdrop-filter: blur(10px);
+      cursor: pointer;
+    }
+    .super-admin-toolbar select option {
+      background: #0f172a;
+      color: #ffffff;
+    }
+
+    #globalSearchContainer .form-control {
+      border-radius: 16px !important;
+      background: rgba(255, 255, 255, 0.76) !important;
+      border: 1.5px solid rgba(11, 31, 140, 0.24) !important;
+      box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.9), 0 6px 20px rgba(11, 31, 140, 0.06);
+    }
+    #globalSearchContainer .form-control:focus {
+      background: rgba(255, 255, 255, 0.95) !important;
+      border-color: var(--primary-blue) !important;
+      box-shadow: 0 0 0 4px rgba(11, 31, 140, 0.12), 0 8px 24px rgba(11, 31, 140, 0.10);
+    }
+
+    .mkt-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      background: linear-gradient(135deg, rgba(224, 242, 254, 0.72) 0%, rgba(240, 249, 255, 0.62) 100%);
+      backdrop-filter: var(--lg-blur-sm);
+      -webkit-backdrop-filter: var(--lg-blur-sm);
+      padding: 14px 20px;
+      border-radius: 18px;
+      margin-bottom: 20px;
+      align-items: center;
+      justify-content: space-between;
+      border: 1px solid rgba(14, 165, 233, 0.30);
+      box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.9), 0 6px 20px rgba(14, 165, 233, 0.08);
+      width: 100%;
+    }
+
+    #tabReport .mkt-toolbar {
+      background: linear-gradient(135deg, rgba(254, 243, 199, 0.72) 0%, rgba(255, 251, 235, 0.65) 100%) !important;
+      border: 1px solid rgba(245, 158, 11, 0.35) !important;
+    }
+
+    #exportBlock {
+      display: none;
+      flex-wrap: wrap;
+      background: linear-gradient(135deg, rgba(224, 242, 254, 0.68) 0%, rgba(238, 246, 255, 0.58) 100%);
+      backdrop-filter: var(--lg-blur-sm);
+      -webkit-backdrop-filter: var(--lg-blur-sm);
+      padding: 14px 20px;
+      border-radius: 18px;
+      margin-bottom: 20px;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      border: 1px solid rgba(11, 31, 140, 0.16);
+      box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.9), 0 6px 18px rgba(11, 31, 140, 0.06);
+    }
+
+    /* ==========================================================================
+       SUMMARY BLOCKS & LIQUID GLASS CARDS
+       ========================================================================== */
+    #topSummaryBlocks > div {
+      background: var(--lg-surface-strong) !important;
+      backdrop-filter: var(--lg-blur-sm);
+      -webkit-backdrop-filter: var(--lg-blur-sm);
+      border: 1px solid rgba(255, 255, 255, 0.92) !important;
+      border-radius: 20px !important;
+      box-shadow: var(--lg-specular-top), var(--lg-shadow-sm);
+      overflow: hidden;
+    }
+    #topSummaryBlocks > div > div:first-child {
+      background: linear-gradient(135deg, #132cb8 0%, #0b1f8c 100%) !important;
+      letter-spacing: 0.4px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+
+    .summary-table {
+      width: 100%;
+      border-collapse: collapse;
+      background: transparent;
+    }
+    .summary-table th {
+      background: rgba(11, 31, 140, 0.06);
+      color: var(--primary-blue);
+      padding: 10px;
+      font-size: 13px;
+      text-align: center;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .summary-table td {
+      padding: 10px 14px;
+      border-bottom: 1px solid rgba(11, 31, 140, 0.08);
+      text-align: center;
+      font-size: 13.5px;
+      background: transparent;
+    }
+
+    /* Report Summary Hero Cards */
+    #reportSummaryCards > div:first-child > div {
+      border-radius: 22px !important;
+      border: 1px solid rgba(255, 255, 255, 0.4) !important;
+      box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.45), 0 14px 32px rgba(11, 31, 140, 0.16) !important;
+      backdrop-filter: blur(16px);
+    }
+
+    /* ==========================================================================
+       LIQUID GLASS DATA TABLES
+       ========================================================================== */
+    .table-container {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.65);
+      backdrop-filter: var(--lg-blur-sm);
+      -webkit-backdrop-filter: var(--lg-blur-sm);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      border-radius: 20px;
+      margin-bottom: 22px;
+      overflow-x: auto;
+      box-shadow: var(--lg-specular-top), var(--lg-shadow-sm);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 0;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: rgba(238, 245, 255, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: var(--primary-blue);
+      padding: 14px 10px;
+      font-size: 12.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.25px;
+      border: 1px solid rgba(11, 31, 140, 0.09);
+      border-top: none;
+      text-align: center;
+    }
+
+    td {
+      padding: 12px 10px;
+      border: 1px solid rgba(11, 31, 140, 0.08);
+      text-align: center;
+      font-size: 13px;
+      vertical-align: middle;
+      transition: background-color 0.2s ease;
+    }
+
+    tbody tr:hover td {
+      background-color: rgba(255, 255, 255, 0.55);
+    }
+
+    /* Group Hierarchy Rows Styling */
+    tr[style*="background:#0b1f8c"],
+    tr[style*="background: #0b1f8c"],
+    tr[style*="background-color: #0b1f8c"] {
+      background: linear-gradient(90deg, rgba(11, 31, 140, 0.92) 0%, rgba(24, 58, 184, 0.88) 100%) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    }
+    tr[style*="background:#d4efff"],
+    tr[style*="background: #d4efff"] {
+      background: linear-gradient(90deg, rgba(212, 239, 255, 0.85) 0%, rgba(232, 246, 255, 0.78) 100%) !important;
+    }
+    tr[style*="background:#f9f9f9"],
+    tr[style*="background: #f9f9f9"] {
+      background: rgba(248, 250, 252, 0.78) !important;
+    }
+
+    /* Inputs inside Tables */
+    .input-budget {
+      width: 115px;
+      padding: 8px 10px;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1.5px solid rgba(14, 165, 233, 0.55);
+      border-radius: 10px;
+      text-align: right;
+      font-weight: 800;
+      color: var(--danger);
+      font-family: 'Manrope', sans-serif;
+      outline: none;
+      box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.05);
+      transition: all 0.2s ease;
+    }
+    .input-budget:focus {
+      border-color: var(--primary-blue);
+      box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.2);
+      background: #ffffff;
+    }
+
+    .input-note {
+      width: 94%;
+      padding: 8px 10px;
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(11, 31, 140, 0.14);
+      border-radius: 10px;
+      font-family: 'Manrope', sans-serif;
+      font-size: 12.5px;
+      outline: none;
+      transition: all 0.2s ease;
+    }
+    .input-note:focus {
+      background: #ffffff;
+      border-color: var(--primary-blue);
+      box-shadow: 0 0 0 3px rgba(11, 31, 140, 0.1);
+    }
+
+    /* ==========================================================================
+       TACTILE LIQUID GLASS BUTTONS
+       ========================================================================== */
+    .btn-action {
+      padding: 8px 14px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 12px;
+      font-family: 'Manrope', sans-serif;
+      font-weight: 700;
+      color: #ffffff;
+      cursor: pointer;
+      margin: 2px;
+      font-size: 12px;
+      white-space: nowrap;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 4px 12px rgba(15, 23, 42, 0.12);
+      transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .btn-action:hover:not(:disabled) {
+      transform: translateY(-1.5px);
+      filter: brightness(1.07);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 7px 16px rgba(15, 23, 42, 0.18);
+    }
+    .btn-action:active:not(:disabled) {
+      transform: translateY(0) scale(0.97);
+    }
+    .btn-action:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
+    .btn-approve {
+      background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+    }
+    .btn-reject {
+      background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+    }
+    .btn-sendmail {
+      background: linear-gradient(135deg, #9333ea 0%, #7e22ce 100%);
+    }
+    .btn-draft {
+      background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+    }
+
+    .btn-view {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.9) 0%, rgba(224, 242, 254, 0.85) 100%);
+      border: 1px solid rgba(14, 165, 233, 0.35);
+      font-size: 14px;
+      border-radius: 50%;
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      color: var(--primary-blue);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: inset 0 1px 0 #ffffff, 0 4px 10px rgba(14, 165, 233, 0.15);
+      transition: all 0.2s ease;
+    }
+    .btn-view:hover {
+      transform: scale(1.08);
+      background: #ffffff;
+      box-shadow: 0 6px 14px rgba(14, 165, 233, 0.25);
+    }
+
+    /* ==========================================================================
+       ROW STATUS TINTS (GLASS TRANSLUCENCY)
+       ========================================================================== */
+    tr.row-duplicate td {
+      background-color: rgba(255, 235, 215, 0.82) !important;
+    }
+    .row-approved {
+      background-color: rgba(220, 252, 231, 0.65);
+      border-left: 5px solid #16a34a;
+    }
+    .row-rejected {
+      background-color: rgba(254, 226, 226, 0.65);
+      border-left: 5px solid var(--danger);
+      opacity: 0.85;
+    }
+    .row-rejected:hover {
+      opacity: 1;
+      transition: 0.2s;
+    }
+    .op-kpi {
+      background-color: rgba(243, 232, 255, 0.68);
+      opacity: 0.9;
+      border-left: 5px solid #9333ea;
+    }
+    .row-truythu {
+      background-color: rgba(254, 202, 202, 0.82) !important;
+      border-left: 6px solid #991b1b !important;
+    }
+    .row-truythu td {
+      opacity: 1 !important;
+    }
+    .row-truythu:hover {
+      background-color: rgba(252, 165, 165, 0.85) !important;
+      transition: 0.2s;
+    }
+
+    /* ==========================================================================
+       LIQUID GLASS MODAL & LOADING OVERLAY
+       ========================================================================== */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(10, 18, 38, 0.48);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      padding: 20px;
+    }
+
+    .modal-card {
+      background: var(--lg-glare), rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(32px) saturate(200%);
+      -webkit-backdrop-filter: blur(32px) saturate(200%);
+      width: 1020px;
+      max-width: 96%;
+      max-height: 90vh;
+      overflow-y: auto;
+      border-radius: 28px;
+      padding: 32px 36px;
+      position: relative;
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      box-shadow: inset 0 1.5px 1px #ffffff, 0 28px 70px rgba(10, 18, 38, 0.28);
+      animation: modalGlassPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes modalGlassPop {
+      from { opacity: 0; transform: scale(0.95) translateY(10px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .btn-close {
+      position: absolute;
+      top: 18px;
+      right: 20px;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      font-size: 22px;
+      line-height: 1;
+      cursor: pointer;
+      background: rgba(11, 31, 140, 0.08);
+      border: 1px solid rgba(11, 31, 140, 0.12);
+      color: var(--text-dark);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s ease;
+    }
+    .btn-close:hover {
+      background: var(--danger);
+      color: #ffffff;
+      transform: rotate(90deg);
+    }
+
+    .modal-header {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--primary-blue);
+      margin-bottom: 20px;
+      text-transform: uppercase;
+      padding-right: 36px;
+    }
+
+    #modalInfoGrid {
+      background: rgba(238, 246, 255, 0.72) !important;
+      border: 1px solid rgba(11, 31, 140, 0.12) !important;
+      border-radius: 16px !important;
+      padding: 16px 20px !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    }
+
+    .loading-overlay {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(10, 18, 38, 0.65);
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      z-index: 9999;
+      justify-content: center;
+      align-items: center;
+      font-weight: 800;
+      color: #ffffff;
+      font-size: 18px;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .loading-overlay::before {
+      content: "";
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 3.5px solid rgba(255, 255, 255, 0.22);
+      border-top-color: #38bdf8;
+      animation: spinGlass 0.85s linear infinite;
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.45);
+    }
+    @keyframes spinGlass {
+      to { transform: rotate(360deg); }
+    }
+
+    /* ==========================================================================
+       LIQUID GLASS THEME SWITCH (SÁNG / TỐI)
+       ========================================================================== */
     .theme-switch {
       position: relative;
       display: inline-block;
-      width: 64px;
-      height: 32px;
-      margin-right: 5px;
+      width: 66px;
+      height: 34px;
+      margin-right: 4px;
     }
-    .theme-switch input { 
+    .theme-switch input {
       opacity: 0;
       width: 0;
       height: 0;
@@ -102,205 +935,357 @@
     .slider {
       position: absolute;
       cursor: pointer;
-      top: 0; left: 0; right: 0; bottom: 0;
-      background-color: #ccc;
-      transition: .4s;
-      border-radius: 34px;
-      box-shadow: inset 0 2px 5px rgba(0,0,0,0.1);
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(11, 31, 140, 0.14);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.75);
+      transition: 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      border-radius: 999px;
+      box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.12);
     }
     .slider:before {
       position: absolute;
       content: "";
-      height: 24px;
-      width: 24px;
-      left: 4px;
-      bottom: 4px;
-      background-color: white;
-      transition: .4s;
+      height: 26px;
+      width: 26px;
+      left: 3px;
+      bottom: 3px;
+      background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 100%);
+      transition: 0.35s cubic-bezier(0.22, 1, 0.36, 1);
       border-radius: 50%;
-      box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25), inset 0 1px 0 #ffffff;
       z-index: 2;
     }
     input:checked + .slider {
-      background-color: #2ecc71; /* Màu xanh lá khi ON */
+      background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+      border-color: rgba(255, 255, 255, 0.4);
     }
     input:checked + .slider:before {
       transform: translateX(32px);
     }
     .slider:after {
       content: 'OFF';
-      color: white;
-      font-size: 11px;
+      color: var(--primary-blue);
+      font-size: 10px;
       font-weight: 800;
       position: absolute;
       right: 9px;
-      top: 9px;
+      top: 10px;
       z-index: 1;
     }
     input:checked + .slider:after {
       content: 'ON';
+      color: #ffffff;
       left: 11px;
       right: auto;
     }
-    
-    /* --- BỘ MÀU GIAO DIỆN TỐI (DARK MODE) CHUẨN XÁC --- */
+
+    /* ==========================================================================
+       DARK MODE - LIQUID OBSIDIAN GLASS
+       ========================================================================== */
     body.dark-mode {
-      --bg-login: #121212; 
-      --primary-blue: #66b2ff; 
-      --text-dark: #e0e0e0; 
-      --text-gray: #aaaaaa; 
-      --input-bg: #2a2a2a; 
-      --border-color: #444444;
-      background-color: #121212;
-      color: #e0e0e0;
+      --bg-login: #070b14;
+      --primary-blue: #60a5fa;
+      --text-dark: #f1f5f9;
+      --text-gray: #94a3b8;
+      --input-bg: rgba(30, 41, 59, 0.68);
+      --border-color: rgba(148, 163, 184, 0.16);
+      --lg-surface: rgba(15, 23, 42, 0.66);
+      --lg-surface-strong: rgba(20, 30, 52, 0.78);
+      --lg-border-light: rgba(255, 255, 255, 0.15);
+      --lg-specular-top: inset 0 1.5px 1px rgba(255, 255, 255, 0.18);
+      --lg-specular-bottom: inset 0 -1.5px 3px rgba(0, 0, 0, 0.45);
+      --lg-shadow: 0 28px 70px rgba(0, 0, 0, 0.62), 0 4px 18px rgba(0, 0, 0, 0.35);
+      --lg-glare: linear-gradient(135deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.01) 45%, rgba(96, 165, 250, 0.07) 100%);
+
+      background: radial-gradient(circle at top left, #0f1b38 0%, #070b14 55%, #090d1a 100%);
+      color: #f1f5f9;
     }
-    body.dark-mode .dashboard-container, 
-    body.dark-mode .login-card, 
-    body.dark-mode .modal-card, 
+
+    body.dark-mode .liquid-orb.orb-1 {
+      background: radial-gradient(circle, rgba(37, 99, 235, 0.38) 0%, rgba(14, 165, 233, 0.14) 70%, transparent 100%);
+    }
+    body.dark-mode .liquid-orb.orb-2 {
+      background: radial-gradient(circle, rgba(79, 70, 229, 0.35) 0%, rgba(30, 58, 138, 0.18) 65%, transparent 100%);
+    }
+    body.dark-mode .liquid-orb.orb-3 {
+      background: radial-gradient(circle, rgba(6, 182, 212, 0.22) 0%, rgba(59, 130, 246, 0.10) 70%, transparent 100%);
+    }
+
+    body.dark-mode .login-header h1 {
+      text-shadow: 0 2px 18px rgba(59, 130, 246, 0.35);
+    }
+    body.dark-mode .login-header img,
+    body.dark-mode .dash-header-left img {
+      background: rgba(30, 41, 59, 0.72);
+      border-color: rgba(255, 255, 255, 0.14);
+    }
+
+    body.dark-mode .dashboard-container,
+    body.dark-mode .login-card,
+    body.dark-mode .modal-card,
     body.dark-mode #topSummaryBlocks > div {
-      background-color: #1e1e1e;
-      box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+      background: var(--lg-glare), var(--lg-surface) !important;
+      border-color: rgba(255, 255, 255, 0.14) !important;
+      box-shadow: var(--lg-specular-top), var(--lg-specular-bottom), var(--lg-shadow) !important;
     }
-    
+
     body.dark-mode .dash-header-left img,
     body.dark-mode .login-header img {
       content: url("logodark.svg");
     }
 
-    body.dark-mode table, body.dark-mode .table-container { border-color: #444; }
-    body.dark-mode th { background-color: #2a2a2a; color: #fff; border-color: #444; }
-    body.dark-mode td { border-color: #444; color: #e0e0e0; }
-    body.dark-mode input, body.dark-mode select { background-color: #333; color: #fff; border-color: #555; }
+    body.dark-mode .dash-header {
+      border-bottom-color: rgba(255, 255, 255, 0.1);
+    }
+
+    body.dark-mode .user-badge {
+      background: rgba(30, 41, 59, 0.72);
+      border-color: rgba(255, 255, 255, 0.14);
+      color: #f1f5f9;
+    }
+
+    body.dark-mode .tab-nav {
+      background: rgba(15, 23, 42, 0.72);
+      border-color: rgba(255, 255, 255, 0.12);
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.4);
+    }
+    body.dark-mode .tab-btn {
+      color: #94a3b8;
+    }
+    body.dark-mode .tab-btn:hover {
+      color: #e2e8f0;
+      background: rgba(255, 255, 255, 0.06);
+    }
+    body.dark-mode .tab-btn.active {
+      color: #60a5fa;
+      background: linear-gradient(180deg, rgba(37, 52, 84, 0.92) 0%, rgba(23, 34, 58, 0.85) 100%);
+      border-color: rgba(96, 165, 250, 0.35);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+
+    body.dark-mode .table-container {
+      background: rgba(15, 23, 42, 0.62);
+      border-color: rgba(255, 255, 255, 0.12);
+    }
+    body.dark-mode table {
+      border-color: rgba(255, 255, 255, 0.1);
+    }
+    body.dark-mode th {
+      background: rgba(30, 41, 59, 0.88);
+      color: #93c5fd;
+      border-color: rgba(255, 255, 255, 0.1);
+    }
+    body.dark-mode td {
+      border-color: rgba(255, 255, 255, 0.09);
+      color: #e2e8f0;
+    }
+    body.dark-mode tbody tr:hover td {
+      background-color: rgba(255, 255, 255, 0.04);
+    }
+
+    body.dark-mode input,
+    body.dark-mode select,
+    body.dark-mode .form-control {
+      background: rgba(30, 41, 59, 0.78) !important;
+      color: #f8fafc !important;
+      border-color: rgba(148, 163, 184, 0.25) !important;
+      box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.25);
+    }
+    body.dark-mode input:focus,
+    body.dark-mode select:focus,
+    body.dark-mode .form-control:focus {
+      border-color: #60a5fa !important;
+      box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.2);
+    }
 
     body.dark-mode .summary-table,
     body.dark-mode #tableSumKhoi,
     body.dark-mode #tableSumDuAn {
-        background-color: #1e1e1e !important;
-        color: #e0e0e0 !important;
+      background-color: transparent !important;
+      color: #e2e8f0 !important;
     }
     body.dark-mode .summary-table th,
     body.dark-mode .summary-table td {
-        background-color: #1e1e1e !important;
-        color: #e0e0e0 !important;
-        border-color: #444 !important;
+      background-color: transparent !important;
+      color: #e2e8f0 !important;
+      border-color: rgba(255, 255, 255, 0.1) !important;
     }
     body.dark-mode .summary-table tr[style*="background:#fffaf0"],
     body.dark-mode .summary-table tr[style*="background: #fffaf0"] {
-        background-color: #2c2416 !important;
+      background-color: rgba(245, 158, 11, 0.14) !important;
     }
 
-    body.dark-mode .super-admin-toolbar, body.dark-mode #cnqnContainer > div:first-child { background: #111; }
-    body.dark-mode .mkt-toolbar, body.dark-mode #exportBlock { background: #2a2a2a; border-color: #444; }
+    body.dark-mode .super-admin-toolbar,
+    body.dark-mode #cnqnContainer > div:first-child {
+      background: rgba(10, 16, 30, 0.85) !important;
+      border-color: rgba(96, 165, 250, 0.25);
+    }
+    body.dark-mode .mkt-toolbar,
+    body.dark-mode #exportBlock {
+      background: rgba(30, 41, 59, 0.72) !important;
+      border-color: rgba(96, 165, 250, 0.22) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+    body.dark-mode #tabReport .mkt-toolbar {
+      background: rgba(54, 41, 18, 0.65) !important;
+      border-color: rgba(245, 158, 11, 0.3) !important;
+    }
 
-    body.dark-mode tr[style*="background:#0b1f8c"], 
+    body.dark-mode tr[style*="background:#0b1f8c"],
     body.dark-mode tr[style*="background: #0b1f8c"],
     body.dark-mode tr[style*="background-color: #0b1f8c"] {
-       background-color: #1a2a6c !important; 
-       color: #ffffff !important;
+      background: linear-gradient(90deg, rgba(29, 78, 216, 0.55) 0%, rgba(30, 58, 138, 0.65) 100%) !important;
+      color: #ffffff !important;
     }
-    body.dark-mode tr[style*="background:#d4efff"], 
+    body.dark-mode tr[style*="background:#d4efff"],
     body.dark-mode tr[style*="background: #d4efff"] {
-        background-color: #1f3a5e !important;
-        color: #ffffff !important; 
+      background: rgba(30, 58, 95, 0.55) !important;
+      color: #ffffff !important;
     }
-    body.dark-mode tr[style*="background:#f9f9f9"], 
+    body.dark-mode tr[style*="background:#f9f9f9"],
     body.dark-mode tr[style*="background: #f9f9f9"] {
-        background-color: #2c2c2c !important;
-        color: #ffffff !important;
+      background: rgba(30, 41, 59, 0.65) !important;
+      color: #ffffff !important;
     }
-    body.dark-mode tr[style*="background:#fffaf0"], 
+    body.dark-mode tr[style*="background:#fffaf0"],
     body.dark-mode tr[style*="background: #fffaf0"] {
-        background-color: #382e1c !important;
-        color: #ffffff !important;
+      background: rgba(68, 51, 24, 0.55) !important;
+      color: #ffffff !important;
     }
 
     body.dark-mode tr[style*="background"] td,
     body.dark-mode tr[style*="background"] span,
     body.dark-mode tr[style*="background"] label {
-        color: #ffffff !important;
+      color: #ffffff !important;
     }
 
     body.dark-mode td span[style*="color:#333"],
     body.dark-mode td span[style*="color: #333"] {
-        color: #e0e0e0 !important;
+      color: #e2e8f0 !important;
     }
     body.dark-mode input.bld-note,
     body.dark-mode input.adv-percent-input {
-      background-color: #2a2a2a !important;
-      border: 1px solid #444 !important;
-      color: #e0e0e0 !important;
+      background-color: rgba(30, 41, 59, 0.85) !important;
+      border: 1px solid rgba(148, 163, 184, 0.25) !important;
+      color: #f1f5f9 !important;
     }
 
-    body.dark-mode div[id^="arch_"] {
-        background-color: #1e1e1e !important;
-        border-color: #444 !important;
+    body.dark-mode div[id^="arch_"],
+    body.dark-mode div[id^="arch_adv_"] {
+      background-color: rgba(15, 23, 42, 0.72) !important;
+      border-color: rgba(255, 255, 255, 0.12) !important;
     }
     body.dark-mode div[style*="background: #fef5f5"] {
-       background-color: #3a2222 !important;
-       color: #e0e0e0 !important;
-       border-left-color: #ff5252 !important;
+      background-color: rgba(127, 29, 29, 0.32) !important;
+      color: #f1f5f9 !important;
+      border-left-color: #f87171 !important;
     }
     body.dark-mode div[style*="background: #fef5f5"] div {
-       color: #e0e0e0 !important;
+      color: #f1f5f9 !important;
     }
 
-    body.dark-mode tr.row-truythu { 
-        background-color: rgba(211, 47, 47, 0.25) !important; 
-        border-left: 6px solid #ff5252 !important;
+    body.dark-mode tr.row-truythu {
+      background-color: rgba(185, 28, 28, 0.28) !important;
+      border-left: 6px solid #f87171 !important;
     }
-    body.dark-mode tr.row-rejected { 
-        background-color: rgba(231, 76, 60, 0.2) !important; 
+    body.dark-mode tr.row-rejected {
+      background-color: rgba(220, 38, 38, 0.22) !important;
     }
-    body.dark-mode tr.row-approved { 
-        background-color: rgba(39, 174, 96, 0.15) !important; 
+    body.dark-mode tr.row-approved {
+      background-color: rgba(22, 163, 74, 0.18) !important;
     }
-    body.dark-mode tr.op-kpi { 
-        background-color: rgba(142, 68, 173, 0.2) !important; 
+    body.dark-mode tr.op-kpi {
+      background-color: rgba(147, 51, 234, 0.22) !important;
     }
 
     body.dark-mode #tableAdvanceBody td {
-        color: #e0e0e0 !important;
+      color: #e2e8f0 !important;
     }
 
     body.dark-mode tr.row-duplicate td {
-        background-color: rgba(180, 100, 30, 0.25) !important;
-        color: #ffbb88 !important;
+      background-color: rgba(194, 100, 24, 0.28) !important;
+      color: #fdba74 !important;
     }
     body.dark-mode tr.row-duplicate span {
-        color: inherit !important;
+      color: inherit !important;
     }
-    body.dark-mode #topSummaryBlocks > div {
-        background-color: #1e1e1e !important;
-        border: 1px solid #444 !important;
-    }
+
     body.dark-mode #topSummaryBlocks table {
-        background-color: #1e1e1e !important;
+      background-color: transparent !important;
     }
     body.dark-mode #topSummaryBlocks {
-        background-color: transparent !important;
+      background-color: transparent !important;
+    }
+
+    body.dark-mode #modalInfoGrid {
+      background: rgba(30, 41, 59, 0.72) !important;
+      border-color: rgba(255, 255, 255, 0.12) !important;
+      color: #e2e8f0 !important;
+    }
+    body.dark-mode .btn-close {
+      background: rgba(255, 255, 255, 0.1);
+      color: #f1f5f9;
     }
 
     body.dark-mode #reportTable tr[style*="background:#0b1f8c"],
     body.dark-mode #reportTable tr[style*="background: #0b1f8c"] {
-        background-color: #1a2a6c !important;
-        color: #ffffff !important;
+      background-color: #1e3a8a !important;
+      color: #ffffff !important;
     }
     body.dark-mode #reportTable tr[style*="background:#e8f4fc"],
     body.dark-mode #reportTable tr[style*="background: #e8f4fc"] {
-        background-color: #25334a !important;
-        color: #ffffff !important;
+      background-color: rgba(30, 58, 95, 0.65) !important;
+      color: #ffffff !important;
     }
     body.dark-mode #reportTable tr[style*="background:#e8f4fc"] td,
     body.dark-mode #reportTable tr[style*="background:#e8f4fc"] span {
-        color: #ffffff !important;
+      color: #ffffff !important;
     }
     body.dark-mode #reportTable td {
-        color: #e0e0e0 !important;
-        border-color: #444 !important;
+      color: #e2e8f0 !important;
+      border-color: rgba(255, 255, 255, 0.1) !important;
+    }
+
+    /* Responsive Refinements */
+    @media (max-width: 768px) {
+      .dashboard-container {
+        width: 98%;
+        padding: 20px 16px;
+        border-radius: 22px;
+      }
+      .login-card {
+        padding: 30px 24px;
+        border-radius: 24px;
+      }
+      .tab-nav {
+        border-radius: 18px;
+      }
     }
   </style>
 </head>
 <body>
+  <!-- SVG Optical Refraction Filter (Liquid Glass Studio Engine) -->
+  <svg width="0" height="0" style="position:absolute;pointer-events:none;" aria-hidden="true">
+    <defs>
+      <filter id="liquid-glass-refraction" x="-10%" y="-10%" width="120%" height="120%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.015 0.015" numOctaves="2" seed="3" result="noise" />
+        <feGaussianBlur in="noise" stdDeviation="2.5" result="smoothNoise" />
+        <feDisplacementMap in="SourceGraphic" in2="smoothNoise" scale="8" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- Ambient Liquid Fluid Orbs Backdrop -->
+  <div class="liquid-ambient-bg" aria-hidden="true">
+    <div class="liquid-orb orb-1"></div>
+    <div class="liquid-orb orb-2"></div>
+    <div class="liquid-orb orb-3"></div>
+  </div>
+
   <div class="loading-overlay" id="loadingOverlay"><div id="loadingMainText">ĐANG XỬ LÝ...</div><div id="loadingSubtext" style="font-size:14px; font-weight:500;">Vui lòng đợi trong giây lát</div></div>
 
   <div class="login-wrapper" id="loginScreen">
@@ -319,13 +1304,13 @@
   <div class="dashboard-container" id="dashboardScreen">
     <div class="dash-header">
       <div class="dash-header-left"><img src="logo.svg" alt="An Việt Homes" style="max-width: 85px;" onerror="this.src='https://placehold.co/85x35/ffffff/004b9a?text=LOGO'"><h2 class="dash-title">KHU VỰC QUẢN LÝ & PHÊ DUYỆT</h2></div>
-      <div style="display: flex; align-items: center; gap: 15px;">
+      <div style="display: flex; align-items: center; gap: 15px; flex-wrap: wrap;">
         <label class="theme-switch" title="Chế độ Tối/Sáng">
           <input type="checkbox" id="darkModeToggle" onchange="toggleDarkMode()">
           <span class="slider"></span>
         </label>
         <span class="user-badge" id="userInfo"></span>
-        <span id="syncQueueBadge" style="display:none; font-weight:700; background:#fff3cd; color:#856404; padding:8px 15px; border-radius:20px; font-size:13px; border:1px solid #ffeeba;">
+        <span id="syncQueueBadge" style="display:none; font-weight:700; background:rgba(254,243,199,0.85); backdrop-filter:blur(10px); color:#92400e; padding:8px 15px; border-radius:20px; font-size:13px; border:1px solid rgba(245,158,11,0.4);">
           ⏳ Đang lưu <b id="syncQueueCount">0</b> tác vụ...
         </span>
         <a class="btn-logout" onclick="logout()">Đăng xuất</a>
@@ -333,8 +1318,8 @@
     </div>
     
     <div class="super-admin-toolbar" id="superAdminToolbar">
-      <div><span style="font-size: 20px; font-weight: 800; color: #4da6ff;">⚡ CHẾ ĐỘ QUẢN TRỊ VIÊN TỐI CAO</span></div>
-      <div><label>Đổi góc nhìn:</label>
+      <div><span style="font-size: 18px; font-weight: 800; color: #60a5fa;">⚡ CHẾ ĐỘ QUẢN TRỊ VIÊN TỐI CAO</span></div>
+      <div style="display:flex; align-items:center; gap:10px;"><label style="font-weight:700; font-size:13px;">Đổi góc nhìn:</label>
         <select id="roleSimulator" onchange="simulateRole(this.value)">
           <option value="SUPER_ADMIN">Tổng quan (Tất cả)</option><option value="TPMKT">TP Marketing</option><option value="MKT">Nhân viên MKT</option>
           <option value="TPKD">Trưởng phòng KD</option><option value="GDKD">Giám đốc KD</option><option value="GDKD_KIEM_TPKD">GĐKD (Kiêm TPKD)</option>
@@ -343,10 +1328,10 @@
       </div>
     </div>
 
-    <div id="globalSearchContainer" style="display: none; margin-bottom: 25px; width: 100%;">
-      <div style="display: flex; gap: 15px; width: 100%;">
-        <input type="search" id="globalSearch" class="form-control" placeholder="🔍 TÌM KIẾM HOẶC LỌC NHANH..." oninput="applyGlobalSearch()" style="flex: 1; border: 2px solid var(--primary-blue); font-weight: bold; font-size: 15px; padding: 16px 20px;">
-        <select id="statusFilter" class="form-control" onchange="applyGlobalSearch()" style="width: 250px; border: 2px solid var(--primary-blue); font-weight: bold; font-size: 14px; color: var(--primary-blue); cursor: pointer; padding: 0 15px;">
+    <div id="globalSearchContainer" style="display: none; margin-bottom: 24px; width: 100%;">
+      <div style="display: flex; gap: 14px; width: 100%; flex-wrap: wrap;">
+        <input type="search" id="globalSearch" class="form-control" placeholder="🔍 TÌM MÃ PHIẾU, NHÓM, THÀNH VIÊN, DỰ ÁN, NỘI DUNG GHI CHÚ..." oninput="applyGlobalSearch()" style="flex: 1; min-width: 260px; border: 2px solid var(--primary-blue); font-weight: bold; font-size: 14.5px; padding: 14px 20px;">
+        <select id="statusFilter" class="form-control" onchange="applyGlobalSearch()" style="width: 250px; border: 2px solid var(--primary-blue); font-weight: bold; font-size: 14px; color: var(--primary-blue); cursor: pointer; padding: 0 16px;">
           <option value="ALL">Tất cả trạng thái</option>
           <option value="PENDING">⏳ Đang chờ duyệt</option>
           <option value="APPROVED">✅ Đã chốt duyệt</option>
@@ -365,17 +1350,17 @@
 
     <div class="tab-content active" id="tabProposal">
       <div class="mkt-toolbar" id="mktToolbar" style="display:none;">
-        <div><b style="color: var(--primary-blue); font-size:16px;">CÔNG CỤ PHÒNG MARKETING</b></div>
-        <div style="display: flex; gap: 10px; align-items: center;">
-          <button class="btn-action" style="padding: 10px 20px; background: #34495e;" onclick="printSelectedProposals()">🖨️ In Đề Xuất Đã Chọn</button>
-          <span style="border-left: 2px solid #ccc; height: 30px; margin: 0 5px;"></span>
-          <label>Lọc xuất PDF:</label><input type="month" id="pdfMonth" class="form-control" style="width: auto; padding: 8px;">
-          <button class="btn-action btn-approve" style="padding: 10px 20px;" onclick="downloadPDFs()">Xuất Bản In PDF</button>
-          <button class="btn-action btn-sendmail" style="padding: 10px 20px;" onclick="sendAllApprovalMails()">Gửi Email Hàng Loạt</button>
+        <div><b style="color: var(--primary-blue); font-size:15px;">CÔNG CỤ PHÒNG MARKETING</b></div>
+        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+          <button class="btn-action" style="padding: 10px 18px; background: linear-gradient(135deg, #475569 0%, #334155 100%);" onclick="printSelectedProposals()">🖨️ In Đề Xuất Đã Chọn</button>
+          <span style="border-left: 2px solid rgba(11,31,140,0.15); height: 28px; margin: 0 4px;"></span>
+          <label style="font-weight:700; font-size:13px;">Lọc xuất PDF:</label><input type="month" id="pdfMonth" class="form-control" style="width: auto; padding: 8px 12px;">
+          <button class="btn-action btn-approve" style="padding: 10px 18px;" onclick="downloadPDFs()">Xuất Bản In PDF</button>
+          <button class="btn-action btn-sendmail" style="padding: 10px 18px;" onclick="sendAllApprovalMails()">Gửi Email Hàng Loạt</button>
         </div>
       </div>
 
-      <div id="topSummaryBlocks" style="display: none; gap: 20px; margin-bottom: 25px; flex-wrap: wrap;">
+      <div id="topSummaryBlocks" style="display: none; gap: 20px; margin-bottom: 24px; flex-wrap: wrap;">
         <div style="flex: 1; min-width: 300px; background: #fff; border: 1px solid var(--primary-blue); border-radius: 8px; overflow: hidden;">
           <div style="background: var(--primary-blue); color: white; padding: 12px; font-weight: bold; text-align: center; text-transform: uppercase; font-size: 14px;">Tổng Hợp Theo Khối</div>
           <table id="tableSumKhoi" class="summary-table" style="margin-bottom: 0;"><thead></thead><tbody id="tbodySumKhoi"></tbody></table>
@@ -387,15 +1372,16 @@
       </div>
 
       <div id="exportBlock">
-        <b>Link Google Sheet Theo Dõi:</b><input type="text" id="trackingUrl" class="form-control" style="flex:1; margin:0;" placeholder="Dán đường link Google Sheet vào đây...">
-        <button class="btn-action btn-approve" style="padding: 12px 25px;" onclick="exportToTracking()">Đồng bộ Dữ liệu</button>
+        <b>Link Google Sheet Theo Dõi:</b><input type="text" id="trackingUrl" class="form-control" style="flex:1; min-width:220px; margin:0;" placeholder="Dán đường link Google Sheet vào đây...">
+        <input type="month" id="syncTrackingMonth" class="form-control" style="width: auto; display: inline-block; font-weight: bold;">
+        <button class="btn-action btn-approve" style="padding: 11px 22px;" onclick="exportToTracking()">Đồng bộ Dữ liệu</button>
       </div>
 
       <div class="table-container"><table id="dataTable"><thead><tr id="tableHeader"></tr></thead><tbody id="tableBodyAction"></tbody></table></div>
       
-      <div id="cnqnContainer" style="display: none; margin-top: 30px;">
-        <div style="background: #0a1f35; color: white; padding: 12px 15px; font-weight: bold; text-transform: uppercase; border-radius: 8px 8px 0 0; font-size: 15px;">📊 ĐỀ XUẤT KHỐI CNQN (BẢNG THEO DÕI RIÊNG)</div>
-        <div class="table-container" style="border-radius: 0 0 8px 8px; border-top: none;">
+      <div id="cnqnContainer" style="display: none; margin-top: 28px;">
+        <div style="background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); color: white; padding: 13px 18px; font-weight: 800; text-transform: uppercase; border-radius: 18px 18px 0 0; font-size: 14.5px; border: 1px solid rgba(255,255,255,0.2);">📊 ĐỀ XUẤT KHỐI CNQN (BẢNG THEO DÕI RIÊNG)</div>
+        <div class="table-container" style="border-radius: 0 0 18px 18px; border-top: none;">
             <table id="dataTableCNQN">
                 <thead><tr id="tableHeaderCNQN"></tr></thead>
                 <tbody id="tableBodyCNQN"></tbody>
@@ -403,20 +1389,20 @@
         </div>
       </div>
 
-      <div id="bldActions" style="display: none; justify-content: flex-end; margin-top: 15px; gap: 15px;">
-        <button class="btn-action btn-draft" style="padding: 12px 25px;" onclick="submitBldApproval(false)">Lưu Nháp Tạm Thời</button>
-        <button class="btn-action btn-approve" style="padding: 12px 25px;" onclick="submitBldApproval(true)">Chốt Phê Duyệt Toàn Hệ Thống</button>
+      <div id="bldActions" style="display: none; justify-content: flex-end; margin-top: 16px; gap: 14px; flex-wrap: wrap;">
+        <button class="btn-action btn-draft" style="padding: 12px 24px; font-size:13px;" onclick="submitBldApproval(false)">Lưu Nháp Tạm Thời</button>
+        <button class="btn-action btn-approve" style="padding: 12px 24px; font-size:13px;" onclick="submitBldApproval(true)">Chốt Phê Duyệt Toàn Hệ Thống</button>
       </div>
     </div>
 
     <div class="tab-content" id="tabAdvance">
      <div class="mkt-toolbar" id="advMktToolbar" style="display:none; justify-content:flex-end;">
-        <div style="display: flex; gap: 10px; align-items: center;">
-          <button id="btnBulkApproveAdv" class="btn-action btn-sendmail" style="padding: 10px 20px; display: none;" onclick="bulkApproveAdvances()">Duyệt Hàng Loạt Tạm Ứng</button>
-          <button class="btn-action" style="padding: 10px 20px; background: #34495e;" onclick="printSelectedAdvances()">🖨️ In Tạm Ứng Đã Chọn</button>
-          <span style="border-left: 2px solid #ccc; height: 30px; margin: 0 5px;"></span>
-          <label>Lọc tải bản Tạm ứng PDF:</label><input type="month" id="advPdfMonth" class="form-control" style="width: auto; padding: 8px;">
-          <button class="btn-action btn-approve" style="padding: 10px 20px;" onclick="downloadAdvancePDFs()">Xuất Bản In Tạm Ứng</button>
+        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+          <button id="btnBulkApproveAdv" class="btn-action btn-sendmail" style="padding: 10px 18px; display: none;" onclick="bulkApproveAdvances()">Duyệt Hàng Loạt Tạm Ứng</button>
+          <button class="btn-action" style="padding: 10px 18px; background: linear-gradient(135deg, #475569 0%, #334155 100%);" onclick="printSelectedAdvances()">🖨️ In Tạm Ứng Đã Chọn</button>
+          <span style="border-left: 2px solid rgba(11,31,140,0.15); height: 28px; margin: 0 4px;"></span>
+          <label style="font-weight:700; font-size:13px;">Lọc tải bản Tạm ứng PDF:</label><input type="month" id="advPdfMonth" class="form-control" style="width: auto; padding: 8px 12px;">
+          <button class="btn-action btn-approve" style="padding: 10px 18px;" onclick="downloadAdvancePDFs()">Xuất Bản In Tạm Ứng</button>
         </div>
       </div>
       <div class="table-container">
@@ -428,17 +1414,17 @@
     </div>
 
     <div class="tab-content" id="tabReport">
-      <div class="mkt-toolbar" style="justify-content: space-between; gap: 20px; background: #fffaf0; border-color: #f39c12;">
-        <div style="display: flex; gap: 15px; align-items: center;">
-          <b style="color: var(--warning); font-size:16px;">BÁO CÁO TỔNG HỢP CHIẾN DỊCH THEO THÁNG</b>
-          <label><b>Chọn tháng:</b></label><input type="month" id="reportMonth" class="form-control" style="width: auto; padding: 8px; font-weight: bold; color: var(--primary-blue);" onchange="renderReport()">
+      <div class="mkt-toolbar" style="justify-content: space-between; gap: 18px; background: #fffaf0; border-color: #f39c12;">
+        <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap;">
+          <b style="color: var(--warning); font-size:15px;">BÁO CÁO TỔNG HỢP CHIẾN DỊCH THEO THÁNG</b>
+          <label><b>Chọn tháng:</b></label><input type="month" id="reportMonth" class="form-control" style="width: auto; padding: 8px 12px; font-weight: bold; color: var(--primary-blue);" onchange="renderReport()">
         </div>
-        <button class="btn-action btn-approve" style="padding: 12px 25px; background: #27ae60; font-size: 13px;" onclick="downloadExcelReport()">📥 TẢI BÁO CÁO EXCEL</button>
+        <button class="btn-action btn-approve" style="padding: 11px 22px; background: linear-gradient(135deg, #22c55e 0%, #15803d 100%); font-size: 13px;" onclick="downloadExcelReport()">📥 TẢI BÁO CÁO EXCEL</button>
       </div>
-      <div id="reportSummaryCards" style="margin-bottom: 25px;"></div>
+      <div id="reportSummaryCards" style="margin-bottom: 24px;"></div>
       <div class="table-container">
         <table id="reportTable">
-          <thead><tr><th style="background:#34495e; color:white;">Mã Phiếu</th><th style="background:#34495e; color:white;">Tên Nhóm</th><th style="background:#34495e; color:white;">Thành Viên</th><th style="background:#34495e; color:white;">Phòng / Khối</th><th style="background:#34495e; color:white;">Dự Án</th><th style="background:#34495e; color:white;">Ngân Sách (BLĐ Duyệt)</th><th style="background:#34495e; color:white;">Tạm Ứng Đầu Kỳ</th><th style="background:#34495e; color:white;">Trạng Thái</th></tr></thead>
+          <thead><tr><th style="background:#1e293b; color:white;">Mã Phiếu</th><th style="background:#1e293b; color:white;">Tên Nhóm</th><th style="background:#1e293b; color:white;">Thành Viên</th><th style="background:#1e293b; color:white;">Phòng / Khối</th><th style="background:#1e293b; color:white;">Dự Án</th><th style="background:#1e293b; color:white;">Ngân Sách (BLĐ Duyệt)</th><th style="background:#1e293b; color:white;">Tạm Ứng Đầu Kỳ</th><th style="background:#1e293b; color:white;">Trạng Thái</th></tr></thead>
           <tbody id="tableReportBody"></tbody>
         </table>
       </div>
@@ -448,18 +1434,20 @@
   <div class="modal-overlay" id="viewFormModal">
     <div class="modal-card">
       <button class="btn-close" onclick="document.getElementById('viewFormModal').style.display='none'">×</button>
-      <div class="modal-header" style="display: flex; align-items: center; justify-content: space-between;">
+      <div class="modal-header" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
           <div style="flex: 1;"></div>
           <div id="modalTitleText" style="flex: 2; text-align: center;">ĐỀ XUẤT CHIẾN DỊCH MARKETING GỐC</div>
           <div style="flex: 1; text-align: right;">
-              <button id="btnPrintSingle" class="btn-action btn-approve" style="padding: 10px 15px; font-size: 13px; text-transform: none; border-radius: 30px;" onclick="printSingleItem()">🖨️ In Phiếu Này</button>
+              <button id="btnPrintSingle" class="btn-action btn-approve" style="padding: 10px 16px; font-size: 13px; text-transform: none; border-radius: 30px;" onclick="printSingleItem()">🖨️ In Phiếu Này</button>
           </div>
       </div>
       <div class="info-section" id="modalInfoGrid" style="background:#f4f6f8; padding:15px; border-radius:8px; display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:15px;"></div>
-      <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
-        <thead><tr><th style="border:1px solid #ccc; padding:8px;">Dự án</th><th style="border:1px solid #ccc; padding:8px;">Ngân Sách Đăng Ký</th><th style="border:1px solid #ccc; padding:8px;">KPI</th><th style="border:1px solid #ccc; padding:8px;">Kênh Chạy</th></tr></thead>
-        <tbody id="modalTableBody"></tbody>
-      </table>
+      <div class="table-container" style="margin-bottom:0;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+          <thead><tr><th style="padding:10px;">Dự án</th><th style="padding:10px;">Ngân Sách Đăng Ký</th><th style="padding:10px;">Ngân Sách Duyệt</th><th style="padding:10px;">Trạng Thái</th><th style="padding:10px;">KPI</th><th style="padding:10px;">Kênh Chạy</th></tr></thead>
+          <tbody id="modalTableBody"></tbody>
+        </table>
+      </div>
     </div>
   </div>
 
@@ -680,7 +1668,15 @@
     }
 
     function applyGlobalSearch() {
-      let textFilter = document.getElementById('globalSearch').value.toUpperCase();
+      const normalizeSearch = (str) => String(str || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/đ/g, "d")
+        .replace(/Đ/g, "D")
+        .toUpperCase();
+
+      let rawFilter = document.getElementById('globalSearch').value.trim();
+      let textFilter = normalizeSearch(rawFilter);
       let statusDropdown = document.getElementById('statusFilter');
       let statusVal = statusDropdown ? statusDropdown.value : 'ALL';
 
@@ -696,7 +1692,8 @@
               let row = trs[i]; 
               if (row.closest('thead') || row.classList.contains('subtotal-row') || row.classList.contains('total-row')) continue; 
               
-              let textMatch = (textFilter === "" || row.innerText.toUpperCase().indexOf(textFilter) > -1);
+              let noteAttr = row.getAttribute('data-note-search') || "";
+              let textMatch = (textFilter === "" || normalizeSearch(row.innerText + " " + noteAttr).indexOf(textFilter) > -1);
               row.style.display = textMatch ? "" : "none";
             }
             return;
@@ -714,7 +1711,12 @@
         trs.forEach(row => {
             let searchData = row.getAttribute('data-search');
             if (searchData) { 
-                let textMatch = (textFilter === "" || searchData.toUpperCase().indexOf(textFilter) > -1 || row.innerText.toUpperCase().indexOf(textFilter) > -1);
+                // Lấy thêm nội dung ghi chú đang hiển thị trực tiếp trong ô input (.bld-note)
+                let noteInput = row.querySelector('.bld-note');
+                let liveNoteVal = noteInput ? noteInput.value : "";
+                let combinedText = normalizeSearch(`${searchData} ${row.innerText} ${liveNoteVal}`);
+
+                let textMatch = (textFilter === "" || combinedText.indexOf(textFilter) > -1);
                 
                 let statusMatch = true;
                 if (statusVal !== "ALL") {
@@ -1297,7 +2299,7 @@
               localGrandAdv += advAmt; 
               if (!isProjectRejected) localGrandDy += item.nsDuyet; 
           }
-          let searchData = `${item.khoi} ${item.phong} ${item.tenDuAn} ${item.thanhVien} ${item.phieuObj.tenNhom}`.replace(/<br>/g, ' ');
+          let searchData = `${item.khoi} ${item.phong} ${item.tenDuAn} ${item.thanhVien} ${item.phieuObj.tenNhom} ${item.ghiChu || ''} ${item.phieuObj.ghiChu || ''}`.replace(/<br>/g, ' ');
 
           if (currentKhoi !== kId) {
               html += `<tr style="background:#0b1f8c; color:white; font-weight:bold; font-size: 14px; text-transform: uppercase;"><td colspan="${colBefore}" style="text-align:left; padding-left:15px;"><label style="cursor:pointer; display:inline-flex; align-items:center; gap:8px;"><input type="checkbox" class="cb-group-khoi" data-target="${kId}" onchange="toggleGroupCbs(this, 'khoi', '${kId}')" style="width:16px;height:16px; margin:0; cursor:pointer;">🏢 KHỐI: ${item.khoi}</label></td><td style="color:#f39c12;">${formatNumber(sumDxKhoi[kId])}</td>`;
@@ -1359,30 +2361,33 @@
           let btnHtml = '';
           if (isReadOnlyMode) {
              btnHtml = `<span style="color:#999; font-size: 11px; font-weight: bold; background: #e0e0e0; padding: 4px 8px; border-radius: 4px;">Chỉ xem</span>`;
-          } else if (isProjectRejected && !item.trangThai.startsWith('REJECTED') && !isBLD) {
-             // Thay thế các nút bấm bằng nhãn thông báo khóa thao tác
+          } else if (isProjectRejected && !item.trangThai.startsWith('REJECTED') && !isBLD && role !== 'BLD_GDCN' && role !== 'SUPER_ADMIN') {
+             // Thông báo khóa thao tác cho cấp dưới nếu dự án đã bị loại
              btnHtml = `<span style="color:var(--danger); font-size:11px; font-weight:bold; background:#fff; padding:6px 10px; border-radius:4px; border:1px solid var(--danger); display:inline-block; text-align:center;">🚫 Đã bị loại bỏ</span>`;
           } else {
-              if (isBLD) {
-                  if (isBldEditable) {
-                      btnHtml += `<button class="btn-action btn-draft" onclick="saveSingleRow(this, '${item.idDong}')">Cập nhật</button>`;
-                  }
-                  
+              // --- NÚT CẬP NHẬT DÙNG CHUNG ---
+              // Nếu tài khoản có quyền sửa Ghi chú HOẶC sửa Tiền -> Luôn hiện nút Cập nhật
+              if (isEditableNote || (typeof canEditMoney !== 'undefined' && canEditMoney)) {
+                  btnHtml += `<button class="btn-action btn-draft" style="margin-bottom: 5px; width: 100%; background: #2980b9;" onclick="saveSingleRow(this, '${item.idDong}')">Cập nhật (Lưu)</button><br>`;
+              }
+
+              // --- CÁC NÚT PHÊ DUYỆT THEO LUỒNG ---
+              if (isBLD || role === 'BLD_GDCN' || role === 'SUPER_ADMIN') {
                   if (item.trangThai === 'REJECTED_BLD' || item.trangThai === 'REJECTED') {
-                      btnHtml += `<button class="btn-action btn-draft" onclick="updateStatusOptimistic('${item.idPhieu}', 'PENDING_BLD', this, 'PENDING_BLD')">Hoàn Tác (Duyệt Lại)</button>`;
+                      btnHtml += `<button class="btn-action btn-draft" style="width: 100%;" onclick="updateStatusOptimistic('${item.idPhieu}', 'PENDING_BLD', this, 'PENDING_BLD')">Hoàn Tác (Duyệt Lại)</button>`;
                   } else if (item.trangThai === 'PENDING_BLD' || item.trangThai === 'BLD_DRAFTING') {
-                      btnHtml += `<button class="btn-action btn-approve" style="background:#8e44ad;" onclick="approveSingleBLD(this, '${item.idPhieu}')">Chốt Duyệt Phiếu</button>`;
-                      btnHtml += `<button class="btn-action btn-reject" onclick="updateStatusOptimistic('${item.idPhieu}', 'REJECTED_BLD', this, 'PENDING_BLD')">Từ Chối Toàn Bộ</button>`;
+                      btnHtml += `<button class="btn-action btn-approve" style="background:#8e44ad; width:100%; margin-bottom: 5px;" onclick="approveSingleBLD(this, '${item.idPhieu}')">Chốt Duyệt Phiếu</button><br>`;
+                      btnHtml += `<button class="btn-action btn-reject" style="width:100%;" onclick="updateStatusOptimistic('${item.idPhieu}', 'REJECTED_BLD', this, 'PENDING_BLD')">Từ Chối Toàn Bộ</button>`;
                   } else if (item.trangThai !== 'APPROVED_BY_BLD') {
                       btnHtml += `<span style="font-size:11px; color:#f39c12; font-weight:bold; font-style:italic;">Đang chờ các cấp dưới duyệt...</span>`;
                   }
               } else {
                   let grp = getStatusGroup(item.phieuObj, role);
                   if (role === 'MKT') {
-                      if (item.trangThai === 'APPROVED_BY_BLD') btnHtml += `<button class="btn-action btn-sendmail" onclick="sendApprovalMail(this, '${item.idPhieu}')">Gửi File Duyệt</button>`;
+                      if (item.trangThai === 'APPROVED_BY_BLD') btnHtml += `<button class="btn-action btn-sendmail" style="width:100%;" onclick="sendApprovalMail(this, '${item.idPhieu}')">Gửi File Duyệt</button>`;
                   } else if (role === 'TPMKT') {
                       if (item.trangThai === 'APPROVED_BY_BLD') { 
-                          btnHtml += `<button class="btn-action btn-sendmail" onclick="sendApprovalMail(this, '${item.idPhieu}')">Gửi File Duyệt</button>`; 
+                          btnHtml += `<button class="btn-action btn-sendmail" style="width:100%;" onclick="sendApprovalMail(this, '${item.idPhieu}')">Gửi File Duyệt</button>`; 
                       } else if (grp === 'ACTION') { 
                           let nStatus = WORKFLOW_CONFIG[role].approveTo;
                           let rStatus = WORKFLOW_CONFIG[role].rejectTo;
@@ -1392,7 +2397,7 @@
                           }
                           btnHtml += `<button class="btn-action btn-approve" style="margin-bottom:5px; width:100%;" onclick="updateStatusOptimistic('${item.idPhieu}', '${nStatus}', this, '${nStatus}')">Duyệt Lên BLĐ</button><br><button class="btn-action btn-reject" style="width:100%;" onclick="updateStatusOptimistic('${item.idPhieu}', '${rStatus}', this, '${rStatus}')">Từ Chối Toàn Bộ Đơn</button>`; 
                       } else if (grp === 'REJECTED_MINE') { 
-                          btnHtml += `<button class="btn-action btn-draft" onclick="updateStatusOptimistic('${item.idPhieu}', 'PENDING_TPMKT', this, 'PENDING_TPMKT')">Hoàn Tác (Duyệt Lại)</button>`; 
+                          btnHtml += `<button class="btn-action btn-draft" style="width:100%;" onclick="updateStatusOptimistic('${item.idPhieu}', 'PENDING_TPMKT', this, 'PENDING_TPMKT')">Hoàn Tác (Duyệt Lại)</button>`; 
                       }
                   } else {
                       if (grp === 'ACTION') { 
@@ -1406,11 +2411,11 @@
                       } else if (grp === 'REJECTED_MINE') { 
                           let origStatus = 'PENDING_TPKD';
                           if(item.trangThai === 'REJECTED_TPKD') origStatus = 'PENDING_TPKD'; else if(item.trangThai === 'REJECTED_GDKD') origStatus = 'PENDING_GDKD'; else if(item.trangThai === 'REJECTED_PTGD') origStatus = 'PENDING_PTGD'; else if(item.trangThai === 'REJECTED_GDCN') origStatus = 'PENDING_PTGD'; 
-                          btnHtml += `<button class="btn-action btn-draft" onclick="updateStatusOptimistic('${item.idPhieu}', '${origStatus}', this, '${origStatus}')">Hoàn Tác (Duyệt Lại)</button>`; 
+                          btnHtml += `<button class="btn-action btn-draft" style="width:100%;" onclick="updateStatusOptimistic('${item.idPhieu}', '${origStatus}', this, '${origStatus}')">Hoàn Tác (Duyệt Lại)</button>`; 
                       }
                   }
               }
-            }
+          }
 
           let statusText = '';
           if (item.trangThai === 'APPROVED_BY_BLD') { statusText = `<span style="color:var(--success-green); font-weight:700;" id="status_${item.idPhieu}">ĐÃ DUYỆT</span>`; }
@@ -1602,7 +2607,7 @@
             if(!res || !res.success) alert("Lỗi đồng bộ Tạm Ứng!"); 
             else { renderAdvanceTableByRole(currentViewRole); if (typeof applyGlobalSearch === 'function') { applyGlobalSearch(); } }
         });
-      } catch(e) { alert("Lỗi: " + e.message); }
+      } catch (e) { alert("Lỗi: " + e.message); }
     }
 
     function bulkApproveAdvances() {
@@ -2162,204 +3167,127 @@
           let totalAdvance = Math.round(totalDuyet * Number(phieu.advPercent||0) / 100); let remaining = totalDuyet - totalAdvance;
           let titlePrefix = isTruyThu ? `<span style="color:red; font-size:14pt;">(ĐÃ TRUY THU LẠI TIỀN)</span><br>` : '';
 
-          htmlString += `<div class="${i < filteredData.length - 1 ? 'page-break' : ''}" style="width: 100%; box-sizing: border-box; line-height: 1.25;"><table class="no-border" style="width: 100%; margin-bottom: 5px;"><tr><td style="width: 45%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt; color: #0b1f8c;">CÔNG TY CP PHÁT TRIỂN DỊCH VỤ<br>VÀ ĐỊA ỐC AN VIỆT HOMES</td><td style="width: 55%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br>Độc lập - Tự do - Hạnh Phúc<hr style="width: 50%; border-top: 1.5px solid #000; margin: 4px auto;"></td></tr></table><div style="text-align: right; font-style: italic; font-size: 11pt; margin-bottom: 15px; margin-right: 15px;">${dateStr}</div><div style="text-align: center; font-size: 16pt; font-weight: bold; margin-bottom: 8px; color:#0b1f8c;">${titlePrefix}ĐƠN XIN TẠM ỨNG MARKETING</div><p style="margin: 5px 0; text-align: left !important; font-size: 11pt;"><u>Kính gửi:</u> <b>Ban Lãnh Đạo Công ty Cổ phần Phát triển Dịch vụ và Địa ốc An Việt Homes</b></p><div style="text-align: justify; margin: 8px 0; font-size: 11pt; line-height: 1.3;"><span style="display:inline-block; width: 30px;"></span>Tôi tên là: <b>${repName}</b>. Có mã nhân viên là: <b>${repMnv}</b>,<br>đại diện nhóm: <b>${phieu.tenNhom||''}</b> thuộc phòng kinh doanh: <b>${phong} - Khối ${khoi}</b>.<br>Làm đơn xin tạm ứng khoản chi phí hỗ trợ Marketing (“MKT”) với các nội dung sau đây:</div><table class="no-border" style="width: 100%; margin-bottom: 10px; font-size:11pt;"><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.1.</td><td style="text-align: left !important;">Tạm ứng cho cá nhân/nhóm: <b>Nhóm ${phieu.tenNhom||''}</b></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.2.</td><td style="text-align: left !important;">Nội dung tạm ứng: <b>Tạm ứng marketing dự án ${prjNames.join(', ')}</b></td></tr></table><div class="rounded-wrapper" style="margin-bottom: 10px;"><table class="styled-table" style="font-size: 11pt;"><thead><tr style="background-color:#0b1f8c; color:#fff; font-weight:bold;"><th>Tháng chạy MKT</th><th>Dự án</th><th>Ngân sách MKT</th><th>Số tiền được tạm ứng</th></tr></thead><tbody>${rowsHtml}<tr style="background:#f4f6f8; font-weight:bold;"><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền tạm ứng MKT lần 1 (${phieu.advPercent||0}%)</td><td style="text-align:center !important; color:#0b1f8c; font-size: 12pt; padding: 4px;">${formatNumber(isTruyThu?0:totalAdvance)}</td></tr><tr><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền tạm ứng MKT lần 2</td><td style="padding: 4px;"></td></tr><tr style="font-weight:bold;"><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền còn lại</td><td style="text-align:center !important; color:#0b1f8c; font-size: 12pt; padding: 4px;">${formatNumber(isTruyThu?0:remaining)}</td></tr></tbody></table></div><table class="no-border" style="width: 100%; margin-bottom: 10px; font-size:11pt;"><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.3.</td><td style="text-align: left !important;">Số tiền tạm ứng kỳ này: <b>${formatNumber(isTruyThu?0:totalAdvance)} VNĐ</b><br><i style="font-size: 10.5pt;"></i></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important; padding-top: 5px !important;">1.4.</td><td style="text-align: left !important; padding-top: 5px !important;">Hình thức chi tạm ứng: Chuyển khoản. Thông tin số tài khoản nhận tạm ứng:<div style="padding-left: 15px; margin-top: 4px;">- Chủ tài khoản: <b>${phieu.bankOwner||''}</b><br>- Số tài khoản: <b>${phieu.bankAccount||''}</b><br>- Mở tại ngân hàng: <b>${phieu.bankName||''}</b></div></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important; padding-top: 5px !important;">1.5.</td><td style="text-align: justify !important; padding-top: 5px !important; line-height: 1.3;">Tôi/chúng tôi xin cam kết chạy đủ ngân sách trong thời gian hỗ trợ...</td></tr></table><p style="margin: 0 0 10px 35px; text-align: left !important; font-size:11pt;">Kính đề nghị Ban Lãnh đạo hỗ trợ và phê duyệt.<br>Trân trọng cảm ơn!</p>${getAdvanceSignatureHTML(phieu)}</div>`;
+          htmlString += `<div class="${i < filteredData.length - 1 ? 'page-break' : ''}" style="width: 100%; box-sizing: border-box; line-height: 1.25;"><table class="no-border" style="width: 100%; margin-bottom: 5px;"><tr><td style="width: 45%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt; color: #0b1f8c;">CÔNG TY CP PHÁT TRIỂN DỊCH VỤ<br>VÀ ĐỊA ỐC AN VIỆT HOMES</td><td style="width: 55%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br>Độc lập - Tự do - Hạnh Phúc<hr style="width: 50%; border-top: 1.5px solid #000; margin: 4px auto;"></td></tr></table><div style="text-align: right; font-style: italic; font-size: 11pt; margin-bottom: 15px; margin-right: 15px;">${dateStr}</div><div style="text-align: center; font-size: 16pt; font-weight: bold; margin-bottom: 8px; color:#0b1f8c;">${titlePrefix}ĐƠN XIN TẠM ỨNG MARKETING</div><p style="margin: 5px 0; text-align: left !important; font-size: 11pt;"><u>Kính gửi:</u> <b>Ban Lãnh Đạo Công ty Cổ phần Phát triển Dịch vụ và Địa ốc An Việt Homes</b></p><div style="text-align: justify; margin: 8px 0; font-size: 11pt; line-height: 1.3;"><span style="display:inline-block; width: 30px;"></span>Tôi tên là: <b>${repName}</b>. Có mã nhân viên là: <b>${repMnv}</b>,<br>đại diện nhóm: <b>${phieu.tenNhom||''}</b> thuộc phòng kinh doanh: <b>${phong} - Khối ${khoi}</b>.<br>Làm đơn xin tạm ứng khoản chi phí hỗ trợ Marketing (“MKT”) với các nội dung sau đây:</div><table class="no-border" style="width: 100%; margin-bottom: 10px; font-size:11pt;"><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.1.</td><td style="text-align: left !important;">Tạm ứng cho cá nhân/nhóm: <b>Nhóm ${phieu.tenNhom||''}</b></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.2.</td><td style="text-align: left !important;">Nội dung tạm ứng: <b>Tạm ứng marketing dự án ${prjNames.join(', ')}</b></td></tr></table><div class="rounded-wrapper" style="margin-bottom: 10px;"><table class="styled-table" style="font-size: 11pt;"><thead><tr style="background-color:#0b1f8c; color:#fff; font-weight:bold;"><th>Tháng chạy MKT</th><th>Dự án</th><th>Ngân sách MKT</th><th>Số tiền được tạm ứng</th></tr></thead><tbody>${rowsHtml}<tr style="background:#f4f6f8; font-weight:bold;"><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền tạm ứng MKT lần 1 (${phieu.advPercent||0}%)</td><td style="text-align:center !important; color:#0b1f8c; font-size: 12pt; padding: 4px;">${formatNumber(isTruyThu?0:totalAdvance)}</td></tr><tr><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền tạm ứng MKT lần 2</td><td style="padding: 4px;"></td></tr><tr style="font-weight:bold;"><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền còn lại</td><td style="text-align:center !important; color:#0b1f8c; font-size: 12pt; padding: 4px;">${formatNumber(isTruyThu?0:remaining)}</td></tr></tbody></table></div><table class="no-border" style="width: 100%; margin-bottom: 10px; font-size:11pt;"><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.3.</td><td style="text-align: left !important;">Số tiền tạm ứng kỳ này: <b>${formatNumber(isTruyThu?0:totalAdvance)} VNĐ</b><br><i style="font-size: 10.5pt;"></i></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important; padding-top: 5px !important;">1.4.</td><td style="text-align: left !important; padding-top: 5px !important;">Hình thức chi tạm ứng: Chuyển khoản. Thông tin số tài khoản nhận tạm ứng:<div style="padding-left: 15px; margin-top: 4px;">- Chủ tài khoản: <b>${phieu.bankOwner||''}</b><br>- Số tài khoản: <b>${phieu.bankAccount||''}</b><br>- Mở tại ngân hàng: <b>${phieu.bankName||''}</b></div></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important; padding-top: 5px !important;">1.5.</td><td style="text-align: justify !important; padding-top: 5px !important; line-height: 1.3;">Tôi/chúng tôi xin cam kết chạy đủ ngân sách trong thời gian hỗ trợ, nếu số tiền tôi/chúng tôi tạm ứng vượt quá số tiền được hỗ trợ marketing, tôi/chúng đồng ý cho Công ty khấu trừ phần chênh lệch đó vào lương, Hoa hồng và Thưởng từ các Giao dịch khác mà tôi/chúng tôi có tại Công ty. Trường hợp không đủ khấu trừ, tôi/chúng tôi hoàn toàn đồng ý mọi phương án xử lý từ Ban Lãnh đạo Công ty.</td></tr></table><p style="margin: 0 0 10px 35px; text-align: left !important; font-size:11pt;">Kính đề nghị Ban Lãnh đạo hỗ trợ và phê duyệt.<br>Trân trọng cảm ơn!</p>${getAdvanceSignatureHTML(phieu)}</div>`;
         });
         printHTMLNative(htmlString, 'portrait', 'Don_Tam_Ung_MKT_Tuy_Chon');
       } catch(e) { showLoading(false); alert("Lỗi xử lý dữ liệu in: " + e.message); }
     }
 
-    function toggleGroupCbs(cbElement, level, id) {
-        let isChecked = cbElement.checked;
-        let currentTable = cbElement.closest('table');
-        if (!currentTable) return;
-
-        let childSelector = `.cb-print-item[data-${level}="${id}"]`;
-        let childCbs = currentTable.querySelectorAll(childSelector);
-        
-        childCbs.forEach(child => {
-            let tr = child.closest('tr');
-            if (tr && tr.style.display !== 'none') child.checked = isChecked;
-        });
-
-        if (level === 'khoi') {
-            currentTable.querySelectorAll(`.cb-group-phong[data-parent-khoi="${id}"], .cb-group-duan[data-parent-khoi="${id}"]`).forEach(c => c.checked = isChecked);
-        } else if (level === 'phong') {
-            currentTable.querySelectorAll(`.cb-group-duan[data-parent-phong="${id}"]`).forEach(c => c.checked = isChecked);
-        }
-    }
-
     function exportToTracking() {
-      try {
-        const url = document.getElementById('trackingUrl').value.trim(); 
-        if(!url) { alert("Vui lòng dán link Google Sheet để đồng bộ!"); return; }
+        let url = document.getElementById('trackingUrl').value.trim();
+        let syncMonth = document.getElementById('syncTrackingMonth').value;
         
-        showLoading(true, "ĐANG ĐỒNG BỘ...", "Đang chuyển dữ liệu, vui lòng chờ khoảng 5 giây...");
+        if (!url) { alert("Vui lòng dán đường link Google Sheet Theo dõi vào ô trống!"); return; }
+        if (!syncMonth) { alert("Vui lòng chọn Tháng/Năm muốn đồng bộ dữ liệu!"); return; }
         
-        let exportData = bldItemsArray.map(item => {
-            let rawTv = item.phieuObj.thanhVien || "";
-            let isGoiTong = String(item.phieuObj.tenNhom || "").includes('[GÓI TỔNG]');
-            let sheetText = rawTv;
-            
-            if (isGoiTong) {
-                let groups = rawTv.split('\n');
-                let formattedGroups = groups.map(g => {
-                    let match = g.match(/\[(.*?)\]\s*(.*)/);
-                    if (match) {
-                        let groupName = match[1].trim().toUpperCase(); 
-                        let members = match[2].split(',').filter(m => m.trim() !== '').map(m => "   • " + m.trim());
-                        return `[${groupName}]\n${members.join('\n')}`;
-                    }
-                    return g;
-                });
-                sheetText = formattedGroups.join('\n\n'); 
-            } else {
-                sheetText = rawTv.split(',').filter(m => m.trim() !== '').map(m => "• " + m.trim()).join('\n');
-            }
-
-            return {
-                idPhieu: item.idPhieu, tenDuAn: item.tenDuAn, khoi: item.khoi, phong: item.phong,
-                thanhVien: sheetText, nsDeXuat: item.nsDeXuat, nsDuyet: item.nsDuyet, ghiChu: item.ghiChu,
-                trangThai: item.trangThai, isTruyThu: item.phieuObj.isTruyThu === true, 
-                isKpiDacBiet: item.phieuObj.isKpiDacBiet === true, advPercent: Number(item.phieuObj.advPercent || 0),
-                trangThaiTU: item.phieuObj.trangThaiTU
-            };
-        });
-
-        callAPI("exportTracking", { data: JSON.stringify({ url: url, items: exportData }) }, function(res) {
+        showLoading(true, "ĐANG ĐỒNG BỘ DỮ LIỆU...", "Hệ thống đang lọc gói theo tháng và đẩy sang Google Sheet...");
+        
+        callAPI("syncToTrackingSheet", { sheetUrl: url, targetMonth: syncMonth }, function(res) {
             showLoading(false);
             if (res && res.success) {
-                alert("✅ Lệnh đồng bộ đã gửi thành công! Vui lòng kiểm tra Google Sheet.");
+                alert(res.message);
             } else {
-                alert("Lỗi máy chủ khi đồng bộ: " + (res ? res.message : "Chưa rõ"));
+                alert("Lỗi đồng bộ: " + (res ? res.message : "Chưa có phản hồi từ máy chủ"));
             }
         });
-
-      } catch(e) { showLoading(false); alert("Lỗi cục bộ: " + e.message); }
     }
-  </script>
-  
-  <script>
+
+    function toggleGroupCbs(masterCb, level, targetId) {
+        let isChecked = masterCb.checked;
+        if (level === 'khoi') {
+            document.querySelectorAll(`.cb-group-phong[data-parent-khoi="${targetId}"]`).forEach(cb => cb.checked = isChecked);
+            document.querySelectorAll(`.cb-group-duan[data-parent-khoi="${targetId}"]`).forEach(cb => cb.checked = isChecked);
+            document.querySelectorAll(`.cb-print-item[data-khoi="${targetId}"]`).forEach(cb => cb.checked = isChecked);
+        } else if (level === 'phong') {
+            document.querySelectorAll(`.cb-group-duan[data-parent-phong="${targetId}"]`).forEach(cb => cb.checked = isChecked);
+            document.querySelectorAll(`.cb-print-item[data-phong="${targetId}"]`).forEach(cb => cb.checked = isChecked);
+        } else if (level === 'duan') {
+            document.querySelectorAll(`.cb-print-item[data-duan="${targetId}"]`).forEach(cb => cb.checked = isChecked);
+        }
+    }
+
+    // --- BỘ LÁ CHẮN BẢO MẬT ---
     document.addEventListener('contextmenu', event => event.preventDefault());
-    document.addEventListener('keydown', function(e) {
-      if (e.key === 'F12' || e.keyCode === 123 ||
-        (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'i' || e.keyCode === 73)) || 
-        (e.ctrlKey && e.shiftKey && (e.key === 'J' || e.key === 'j' || e.keyCode === 74)) || 
-        (e.ctrlKey && (e.key === 'U' || e.key === 'u' || e.keyCode === 85))
-      ) { e.preventDefault(); return false; }
-    });
-
+    document.onkeydown = function(e) {
+        if (e.keyCode == 123) { return false; }
+        if (e.ctrlKey && e.shiftKey && e.keyCode == 'I'.charCodeAt(0)) { return false; }
+        if (e.ctrlKey && e.shiftKey && e.keyCode == 'J'.charCodeAt(0)) { return false; }
+        if (e.ctrlKey && e.keyCode == 'U'.charCodeAt(0)) { return false; }
+        if (e.ctrlKey && e.keyCode == 'S'.charCodeAt(0)) { return false; }
+        if (e.ctrlKey && e.keyCode == 'C'.charCodeAt(0)) { 
+            let activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
+            if (activeTag !== 'input' && activeTag !== 'textarea') { return false; }
+        }
+    };
     setInterval(function() {
-      let before = new Date().getTime();
-      debugger; 
-      let after = new Date().getTime();
-      
-      if (after - before > 100) {
-          document.body.innerHTML = `
-            <div style="display:flex; height:100vh; width:100vw; background:#222; color:red; align-items:center; justify-content:center; font-family:sans-serif; flex-direction:column;">
-                <h1 style="font-size: 3rem;">⚠️ CẢNH BÁO BẢO MẬT</h1><h2>Phát hiện hành vi can thiệp hệ thống trái phép.</h2><p>Hệ thống đã tự động khóa kết nối của bạn.</p>
-            </div>
-          `;
-          window.globalData = null; window.API_URL = null;
-          setTimeout(() => { window.location.replace("about:blank"); }, 3000);
-      }
-    }, 1000); 
-  </script>
-  <script>
+        const before = new Date().getTime();
+        debugger;
+        const after = new Date().getTime();
+        if (after - before > 100) {
+            document.body.innerHTML = "<h1 style='color:red; text-align:center; margin-top:20%; font-family:Arial;'>HỆ THỐNG BẢO MẬT: PHÁT HIỆN CAN THIỆP MÃ NGUỒN!</h1>";
+        }
+    }, 1000);
+
+    // --- LOGIC CHUYỂN ĐỔI SÁNG / TỐI ---
     function toggleDarkMode() {
-        const isDark = document.getElementById('darkModeToggle').checked;
-        if (isDark) {
-            document.body.classList.add('dark-mode');
-            localStorage.setItem('avh_theme', 'dark');
-        } else {
-            document.body.classList.remove('dark-mode');
-            localStorage.setItem('avh_theme', 'light');
-        }
+      const isDark = document.getElementById('darkModeToggle').checked;
+      if (isDark) {
+        document.body.classList.add('dark-mode');
+        localStorage.setItem('avh_theme', 'dark');
+      } else {
+        document.body.classList.remove('dark-mode');
+        localStorage.setItem('avh_theme', 'light');
+      }
     }
 
+    // Tự động khôi phục trạng thái giao diện khi load trang
     document.addEventListener("DOMContentLoaded", function() {
-        if (localStorage.getItem('avh_theme') === 'dark') {
-            document.body.classList.add('dark-mode');
-            const toggle = document.getElementById('darkModeToggle');
-            if(toggle) toggle.checked = true;
-        }
+      const savedTheme = localStorage.getItem('avh_theme');
+      const toggleBtn = document.getElementById('darkModeToggle');
+      if (savedTheme === 'dark') {
+        document.body.classList.add('dark-mode');
+        if (toggleBtn) toggleBtn.checked = true;
+      }
     });
-
-    function rejectSingleProjectUI(idDong, btn) {
-        if(!confirm("Bạn có chắc chắn muốn TỪ CHỐI RIÊNG dự án này?\n\nLưu ý: Các dự án khác trong đơn vẫn sẽ được giữ nguyên. Sau khi loại bỏ xong, bạn cần bấm nút 'Duyệt Đơn' ở dự án còn lại để đẩy đơn đi tiếp.")) return;
-        
-        let originalText = btn.innerText;
-        btn.innerText = "Đang xử lý..."; 
-        btn.disabled = true;
-        
-        // Lấy ghi chú hiện tại để không ghi đè thành câu thông báo loại bỏ (tránh lỗi gộp ô ghi chú)
-        let tr = btn.closest('tr');
-        let noteInput = tr.querySelector('.bld-note');
-        let currentNote = noteInput ? noteInput.value : "";
-        
-        // Gửi lệnh set ngân sách bằng 0 lên Data (Giữ nguyên ghi chú cũ)
-        callAPI("bldApprove", { data: JSON.stringify({ isFinalApprove: false, items: [{idDong: idDong, nganSachDuyet: 0, ghiChuBLD: currentNote}] }) }, function(res) { 
-            if (res && res.success) {
-                tr.style.opacity = "0.55";
-                tr.style.backgroundColor = "#ffebee";
-                btn.innerText = "Đã loại bỏ";
-                btn.style.background = "#95a5a6";
-                
-                let siblings = tr.querySelectorAll('.btn-approve, .btn-reject');
-                siblings.forEach(el => {
-                    if (el !== btn) el.style.display = 'none';
-                });
-
-                let targetPhieu = globalData.find(p => p.chiTiet && p.chiTiet.some(c => c.idDong === idDong));
-                if (targetPhieu) {
-                    let ct = targetPhieu.chiTiet.find(c => c.idDong === idDong);
-                    if (ct) ct.nganSachDuyet = 0;
-                }
-            } else { 
-                alert("Lỗi máy chủ: " + (res ? res.message : "Chưa rõ")); 
-                btn.innerText = originalText; 
-                btn.disabled = false; 
-            }
-        });
-    }
 
     function formatAndRecalc(input, idPhieu) {
-        let val = input.value.replace(/\D/g, '');
-        if (val !== '') input.value = formatNumber(val);
+        formatCurrencyAdmin(input); // Hàm gốc format số và tính tổng bảng
+        
+        // Tính tổng tiền duyệt hiện tại của toàn bộ phiếu này trên giao diện
+        let totalDuyetPhieu = 0;
+        document.querySelectorAll(`tr[data-id-phieu="${idPhieu}"] .bld-budget`).forEach(inp => {
+            totalDuyetPhieu += parseNumber(inp.value);
+        });
 
-        let rawVal = Number(val) || 0;
-        let idDong = input.getAttribute('data-id-dong');
-
-        let targetPhieu = globalData.find(p => p.idPhieu === idPhieu);
-        if (targetPhieu) {
-            let ct = (targetPhieu.chiTiet || []).find(c => c.idDong === idDong);
-            if (ct) ct.nganSachDuyet = rawVal;
-
-            let totalNewApprove = targetPhieu.chiTiet.reduce((sum, c) => sum + Number(c.nganSachDuyet || 0), 0);
-            let advPct = Number(targetPhieu.advPercent || 0);
-            let newAdvAmount = Math.round(totalNewApprove * (advPct / 100));
-
-            let advCells = document.querySelectorAll(`.adv-realtime-${idPhieu}`);
-            advCells.forEach(cell => { cell.innerText = formatNumber(newAdvAmount); });
-        }
-        if (typeof recalcBLDSummary === 'function') recalcBLDSummary();
-    }
-
-    function rejectProjectInRow(btn, defaultDeXuat) {
-        let container = btn.closest('div');
-        let inputBdg = container ? container.querySelector('.bld-budget') : null;
-        if (inputBdg) {
-            inputBdg.value = "0";
+        // Tìm thông tin phiếu để lấy tỷ lệ % tạm ứng
+        let phieu = globalData.find(p => p.idPhieu === idPhieu);
+        if (phieu) {
+            let advPct = Number(phieu.advPercent || 0);
+            let newAdvAmt = Math.round(totalDuyetPhieu * advPct / 100);
             
-            // Kích hoạt tính toán Realtime (Cập nhật Tổng tiền và Tạm ứng) ngay khi bấm từ chối
-            let idPhieu = btn.closest('tr').getAttribute('data-id-phieu');
-            if (typeof formatAndRecalc === 'function') formatAndRecalc(inputBdg, idPhieu);
-            
-            recalcBLDSummary();
-            btn.innerText = "Đã từ chối";
-            btn.style.background = "#95a5a6";
-            btn.disabled = true;
+            // Cập nhật số tiền tạm ứng ngay trên màn hình nếu đang ở góc nhìn PTGĐ
+            document.querySelectorAll(`.adv-realtime-${idPhieu}`).forEach(span => {
+                span.innerText = formatNumber(newAdvAmt);
+            });
         }
     }
-</script>
+
+    function rejectSingleProjectUI(idDong, btn) {
+        if(!confirm("Bạn có chắc chắn muốn LOẠI BỎ dự án này khỏi đơn đề xuất?\n(Các dự án khác trong cùng đơn vẫn sẽ được giữ nguyên và duyệt bình thường)")) return;
+        let origText = btn.innerText;
+        btn.innerText = "Đang xử lý...";
+        btn.disabled = true;
+        callAPI("rejectSingleProject", { idDong: idDong }, function(res) {
+            if (res && res.success) {
+                alert("Đã loại bỏ dự án thành công!");
+                simulateRole(currentViewRole); // Tải lại bảng để cập nhật số liệu mới
+            } else {
+                btn.innerText = origText;
+                btn.disabled = false;
+                alert("Lỗi: " + (res ? res.message : "Chưa có phản hồi từ máy chủ"));
+            }
+        });
+    }
+  </script>
 </body>
 </html>
