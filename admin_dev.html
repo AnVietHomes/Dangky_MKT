@@ -1392,12 +1392,12 @@ body.dark-mode .dash-header-left img {
     </div>
     
     <div class="super-admin-toolbar" id="superAdminToolbar">
-      <div><span style="font-size: 18px; font-weight: 800; color: #60a5fa;">⚡ CHẾ ĐỘ QUẢN TRỊ VIÊN TỐI CAO</span></div>
+      <div><span style="font-size: 18px; font-weight: 800; color: #60a5fa;">⚡ CHẾ ĐỘ QUẢN TRỊ VIÊN TỐI CAO</span> <button type="button" class="btn-action btn-draft" onclick="openAccountAdmin()">QUẢN LÝ TÀI KHOẢN</button></div>
       <div style="display:flex; align-items:center; gap:10px;"><label style="font-weight:700; font-size:13px;">Đổi góc nhìn:</label>
         <select id="roleSimulator" onchange="simulateRole(this.value)">
           <option value="SUPER_ADMIN">Tổng quan (Tất cả)</option><option value="TPMKT">TP Marketing</option><option value="MKT">Nhân viên MKT</option>
           <option value="TPKD">Trưởng phòng KD</option><option value="GDKD">Giám đốc KD</option><option value="GDKD_KIEM_TPKD">GĐKD (Kiêm TPKD)</option>
-          <option value="PTGD">Phó Tổng Giám Đốc</option><option value="GDCN">Giám Đốc Chi Nhánh</option><option value="BLD">Ban Lãnh Đạo</option>
+          <option value="PTGD">Phó Tổng Giám Đốc</option><option value="GDCN">Giám Đốc Chi Nhánh</option><option value="BLD">Ban Lãnh Đạo</option><option value="BLD_GDCN">BLĐ kiêm GĐ chi nhánh</option>
         </select>
       </div>
     </div>
@@ -1525,7 +1525,30 @@ body.dark-mode .dash-header-left img {
     </div>
   </div>
 
-  <script>
+  <div id="accountAdminModal" class="modal-overlay" style="display:none;z-index:3000;">
+  <div class="modal-card" style="width:860px;max-height:90vh;overflow:auto;">
+    <button class="btn-close" type="button" onclick="closeAccountAdmin()" aria-label="Đóng">×</button>
+    <h2 class="modal-header">QUẢN LÝ TÀI KHOẢN</h2>
+    <p>Chỉ dành cho SUPER_ADMIN. Mật khẩu không được hiển thị lại sau khi tạo.</p>
+    <form id="accountAdminForm" onsubmit="submitAccountAdmin(event)">
+      <div class="form-group"><label>Thao tác</label><select class="form-control" id="accountMode" onchange="changeAccountMode()"><option value="createAccount">Tạo tài khoản mới</option><option value="resetAccountPassword">Đặt lại mật khẩu</option><option value="updateAccount">Chỉnh sửa tài khoản</option></select></div>
+      <div class="form-group"><label>Tên đăng nhập</label><input class="form-control" id="accountUsername" required maxlength="100" autocomplete="off"></div>
+      <div id="accountCreateFields">
+        <div class="form-group"><label>Họ và tên</label><input class="form-control" id="accountName" maxlength="150"></div>
+        <div class="form-group"><label>Vai trò</label><select class="form-control" id="accountRole"><option>TPKD</option><option>GDKD</option><option>GDKD_KIEM_TPKD</option><option>GDCN</option><option>PTGD</option><option>TPMKT</option><option>MKT</option><option>BLD</option><option>BLD_GDCN</option><option>SUPER_ADMIN</option></select></div>
+        <div class="form-group"><label>Phòng ban quản lý (AV1, AV2 hoặc ALL)</label><input class="form-control" id="accountDepartments" placeholder="AV1, AV2" maxlength="500"><div id="accountDepartmentChoices" style="display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;"></div><small>Vai trò toàn công ty: SUPER_ADMIN, BLD, PTGD, MKT, TPMKT (ALL).</small></div>
+      </div>
+      <div class="form-group"><label>Mật khẩu mới (12–128 ký tự)</label><input class="form-control" type="password" id="accountPassword" minlength="12" maxlength="128" required autocomplete="new-password"></div>
+      <div class="form-group"><label>Nhập lại mật khẩu</label><input class="form-control" type="password" id="accountPasswordConfirm" minlength="12" maxlength="128" required autocomplete="new-password"></div>
+      <button class="btn-action btn-approve" id="accountSubmit" type="submit">Lưu tài khoản</button>
+      <span id="accountMessage" role="status" style="margin-left:12px;"></span>
+    </form>
+    <h3>Danh sách tài khoản</h3><input class="form-control" id="accountSearch" placeholder="Tìm tên, tài khoản, chức vụ, phòng ban..." oninput="renderAccounts()"><select class="form-control" id="accountFilter" onchange="renderAccounts()"><option value="all">Tất cả trạng thái</option><option value="active">Hoạt động</option><option value="locked">Đã khóa</option></select><button type="button" class="btn-action btn-draft" onclick="loadAccounts()">Tải lại</button>
+    <div class="table-container" style="margin-top:12px;"><table><thead><tr><th>Tài khoản</th><th>Tên</th><th>Vai trò</th><th>Phạm vi</th><th>Mật khẩu</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody id="accountRows"></tbody></table></div>
+  </div>
+</div>
+
+<script>
     const API_URL = "https://script.google.com/macros/s/AKfycbwFgszaVmJmOhs_GOMlcomv-RTcFJ2SXU4nbrGDRRqS8mZcFOR59YnBEl5boKmTeBFa/exec";
     
     let loggedInUser = null; let currentViewRole = ''; let globalData = []; let bldItemsArray = [];
@@ -1664,6 +1687,7 @@ body.dark-mode .dash-header-left img {
         if(result && result.code==='AUTH_REQUIRED') {
           requestQueue=[];isProcessingQueue=false;localStorage.removeItem('avh_admin_session');alert(result.message);window.location.reload();return;
         }
+        if(result && result.auditWarning) alert(result.auditWarning);
         try { if (typeof task.callback === 'function') task.callback(result); }
         catch(callbackError) { console.error(callbackError); showLoading(false); alert('Lỗi xử lý giao diện: '+callbackError.message); }
         processNextInQueue();
@@ -1672,7 +1696,7 @@ body.dark-mode .dash-header-left img {
         console.error("Lỗi gửi dữ liệu:", error);
         if (!task.retryCount) task.retryCount = 0;
         task.retryCount++;
-        if (["login","getDashboardData"].includes(task.payload.action) && task.retryCount <= 3) {
+        if (["getDashboardData"].includes(task.payload.action) && task.retryCount <= 3) {
           setTimeout(processNextInQueue, 1000);
         } else {
           requestQueue.shift();
@@ -1705,11 +1729,36 @@ body.dark-mode .dash-header-left img {
     
     function togglePassword() { const pwd = document.getElementById('pwdInput'); const t = document.querySelector('.password-toggle'); if(pwd.type === 'password') { pwd.type = 'text'; t.textContent = 'ẨN'; } else { pwd.type = 'password'; t.textContent = 'HIỆN'; } }
     
+    function openAccountAdmin() {
+      if (!loggedInUser || loggedInUser.role !== 'SUPER_ADMIN') return;
+      document.getElementById('accountAdminForm').reset();
+      document.getElementById('accountMessage').textContent='';
+      changeAccountMode();
+      document.getElementById('accountAdminModal').style.display='flex';
+      loadAccounts();
+    }
+    function closeAccountAdmin(){document.getElementById('accountAdminModal').style.display='none';document.getElementById('accountAdminForm').reset();}
+    let accountListV5=[], accountCatalogV5=[], accountSelectedV5=null;
+    const accountEl=id=>document.getElementById(id);
+    function changeAccountMode(){let mode=accountEl('accountMode').value,profile=mode!=='resetAccountPassword',pwd=mode!=='updateAccount';
+      accountEl('accountCreateFields').style.display=profile?'block':'none';accountEl('accountName').required=profile;accountEl('accountDepartments').required=profile;
+      for(const id of ['accountPassword','accountPasswordConfirm']){let el=accountEl(id);el.required=pwd;el.disabled=!pwd;el.parentElement.style.display=pwd?'flex':'none';el.value='';}
+      let u=accountEl('accountUsername');u.readOnly=mode==='updateAccount';u.maxLength=mode==='createAccount'?64:100;u.removeAttribute('pattern');if(mode==='createAccount')accountSelectedV5=null;
+      accountEl('accountSubmit').textContent=mode==='updateAccount'?'Lưu thay đổi':mode==='resetAccountPassword'?'Đặt lại mật khẩu':'Tạo tài khoản';renderAccountDepartments();}
+    function renderAccountDepartments(){let wrap=accountEl('accountDepartmentChoices'),input=accountEl('accountDepartments'),global=['SUPER_ADMIN','BLD','PTGD','MKT','TPMKT'].includes(accountEl('accountRole').value);if(global)input.value='ALL';input.readOnly=global;wrap.replaceChildren();let chosen=input.value.split(',').map(x=>x.trim()).filter(Boolean);for(const d of [...new Set([...accountCatalogV5,...chosen])]){let label=document.createElement('label'),cb=document.createElement('input');cb.type='checkbox';cb.checked=chosen.includes(d);cb.disabled=global||(chosen.includes('ALL')&&d!=='ALL');cb.onchange=()=>{let arr=input.value.split(',').map(x=>x.trim()).filter(Boolean);if(d==='ALL')arr=cb.checked?['ALL']:[];else arr=cb.checked?[...arr.filter(x=>x!=='ALL'),d]:arr.filter(x=>x!==d);input.value=[...new Set(arr)].join(', ');renderAccountDepartments();};label.append(cb,document.createTextNode(' '+d));wrap.appendChild(label);}}
+    accountEl('accountRole').addEventListener('change',renderAccountDepartments);accountEl('accountDepartments').addEventListener('input',renderAccountDepartments);
+    function loadAccounts(){callAPI('listAccounts',{},r=>{if(!r||!r.success){accountEl('accountMessage').textContent=r?.message||'Không tải được tài khoản.';return;}accountListV5=r.data;accountCatalogV5=r.departments||[];renderAccounts();renderAccountDepartments();});}
+    function selectAccountV5(a,mode){accountSelectedV5=a;accountEl('accountMode').value=mode;accountEl('accountUsername').value=a.username;accountEl('accountName').value=a.name;accountEl('accountRole').value=a.role;accountEl('accountDepartments').value=a.departments;changeAccountMode();accountEl('accountAdminForm').scrollIntoView({block:'nearest'});}
+    function renderAccounts(){let tbody=accountEl('accountRows'),q=accountEl('accountSearch').value.trim().toLowerCase(),filter=accountEl('accountFilter').value;tbody.replaceChildren();for(const a of accountListV5){if(q&&![a.username,a.name,a.role,a.departments].join(' ').toLowerCase().includes(q))continue;if(filter!=='all'&&(filter==='active')!==a.active)continue;let tr=document.createElement('tr');for(const value of [a.username,a.name,a.role,a.departments,a.migrated?'Đã băm':'Chờ chuyển đổi',a.active?'Hoạt động':'Đã khóa']){let td=document.createElement('td');td.textContent=value;tr.appendChild(td);}let td=document.createElement('td');for(const [label,fn] of [['Chỉnh sửa',()=>selectAccountV5(a,'updateAccount')],['Đặt lại',()=>selectAccountV5(a,'resetAccountPassword')],[a.active?'Khóa':'Mở khóa',()=>{if(confirm((a.active?'Khóa ':'Mở khóa ')+a.username+'? Phiên cũ sẽ bị thu hồi.'))saveAccountV5('setAccountActive',{username:a.username,active:!a.active,version:a.version});}]]){let btn=document.createElement('button');btn.type='button';btn.className='btn-action btn-draft';btn.textContent=label;btn.onclick=fn;td.appendChild(btn);}tr.appendChild(td);tbody.appendChild(tr);}}
+    function saveAccountV5(action,data){let button=accountEl('accountSubmit'),message=accountEl('accountMessage');button.disabled=true;message.textContent='Đang lưu...';callAPI(action,{data:JSON.stringify(data)},r=>{button.disabled=false;message.textContent=r?.message||'Không nhận được phản hồi.';if(r&&r.success){if(action!=='createAccount'&&data.username.toLowerCase()===loggedInUser.username.toLowerCase()){localStorage.removeItem('avh_admin_session');alert('Tài khoản hiện tại đã thay đổi. Vui lòng đăng nhập lại.');location.reload();return;}accountEl('accountAdminForm').reset();accountSelectedV5=null;changeAccountMode();loadAccounts();}});}
+    function submitAccountAdmin(event){event.preventDefault();let get=id=>accountEl(id).value,action=get('accountMode'),password=get('accountPassword'),data={username:get('accountUsername'),role:get('accountRole'),departments:get('accountDepartments'),name:get('accountName')};if(action==='updateAccount'){if(!accountSelectedV5||accountSelectedV5.username!==data.username){accountEl('accountMessage').textContent='Chọn tài khoản từ danh sách.';return;}data.version=accountSelectedV5.version;}else{if(password!==get('accountPasswordConfirm')){accountEl('accountMessage').textContent='Mật khẩu nhập lại không khớp.';return;}data.password=password;}if(!confirm('Xác nhận '+accountEl('accountSubmit').textContent+' cho '+data.username+'?'+(data.role==='SUPER_ADMIN'&&action!=='resetAccountPassword'?' Quyền toàn hệ thống.':'')))return;accountEl('accountPassword').value='';accountEl('accountPasswordConfirm').value='';saveAccountV5(action,data);}
+
     function handleLogin() {
       showLoading(true);
       callAPI("login", { username: document.getElementById('username').value, password: document.getElementById('pwdInput').value }, function(result) {
         showLoading(false);
         if (result && result.success) {
+          document.getElementById('pwdInput').value='';
           loggedInUser = result.user; localStorage.setItem("avh_admin_session", JSON.stringify(loggedInUser));
           document.getElementById('loginScreen').style.display = 'none'; document.getElementById('dashboardScreen').style.display = 'flex';
           document.getElementById('userInfo').innerText = `Xin chào, ${loggedInUser.name} - ${ROLE_TITLES[loggedInUser.role] || loggedInUser.role}`;
