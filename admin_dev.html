@@ -1265,6 +1265,80 @@
         border-radius: 18px;
       }
     }
+
+    /* =========================================================
+   1. ĐỒNG BỘ DROPDOWN (<select> / <option>) & THANH TÌM KIẾM DARK MODE
+   ========================================================= */
+body.dark-mode {
+  color-scheme: dark; /* Ép trình duyệt Windows/Chrome render menu thả xuống theo nền tối */
+}
+
+body.dark-mode select,
+body.dark-mode #statusFilter,
+body.dark-mode #roleSimulator {
+  background-color: #161f33 !important;
+  color: #f1f5f9 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.08) !important;
+}
+
+body.dark-mode select option,
+body.dark-mode #statusFilter option,
+body.dark-mode #roleSimulator option {
+  background-color: #161f33 !important;
+  color: #f1f5f9 !important;
+}
+
+/* Đồng bộ luôn ô tìm kiếm bên cạnh sang nền kính tối để khớp với dropdown */
+body.dark-mode #globalSearch {
+  background-color: rgba(22, 31, 51, 0.85) !important;
+  color: #f1f5f9 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+
+body.dark-mode #globalSearch::placeholder {
+  color: #94a3b8 !important;
+}
+
+/* =========================================================
+   2. BỎ KHUNG BOX CỦA LOGO & ÉP TIÊU ĐỀ NẰM TRÊN 1 DÒNG
+   ========================================================= */
+.dash-header {
+  gap: 20px;
+}
+
+.dash-header-left {
+  display: flex !important;
+  align-items: center !important;
+  gap: 16px !important;
+  flex-wrap: nowrap !important;
+  min-width: 0;
+}
+
+/* Gỡ bỏ toàn bộ nền, viền, padding và hiệu ứng box quanh logo */
+.dash-header-left img,
+body.dark-mode .dash-header-left img {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  height: 44px !important;
+  width: auto !important;
+  max-width: none !important;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+/* Ép tiêu đề nằm gọn trên 1 dòng duy nhất */
+.dash-title {
+  white-space: nowrap !important;
+  margin: 0 !important;
+  font-size: clamp(16px, 1.45vw, 21px) !important;
+  line-height: 1.2 !important;
+}
   </style>
 </head>
 <body>
