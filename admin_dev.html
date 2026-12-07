@@ -1546,46 +1546,63 @@ body.dark-mode .dash-header-left img {
         'SUPER_ADMIN': { actionStatuses: ['PENDING_BLD', 'BLD_DRAFTING'], approveTo: 'APPROVED_BY_BLD', rejectTo: 'REJECTED_BLD' }
     };
 
+    function escapeHtml(v) {return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+    function jsHtml(v) {return escapeHtml(String(v??'').replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/\r/g,'\\r').replace(/\n/g,'\\n'));}
     function formatNumber(num) { return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, "."); }
     function parseNumber(str) { return parseFloat(str.replace(/\./g, '')) || 0; }
     
+    // Parse calendar dates without relying on browser-specific date parsing.
+    function parseCampaignDate(value, fallbackYear) {
+        const str = String(value ?? '').trim();
+        let m, y, d, month;
+        if ((m = str.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ].*)?$/))) {
+            [, y, month, d] = m;
+        } else if ((m = str.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?:[T ].*)?$/))) {
+            [, d, month, y] = m;
+        } else if ((m = str.match(/^(\d{1,2})[-/.](\d{1,2})$/)) && fallbackYear) {
+            [, d, month] = m; y = fallbackYear;
+        } else return null;
+        y = Number(y); month = Number(month); d = Number(d);
+        const date = new Date(Date.UTC(y, month - 1, d));
+        if (date.getUTCFullYear() !== y || date.getUTCMonth() + 1 !== month || date.getUTCDate() !== d) return null;
+        return { year: y, month, day: d };
+    }
+
+    function campaignFallbackDate(value) {
+        const parsed = parseCampaignDate(value);
+        if (parsed) return parsed;
+        if (value == null || value === '') return null;
+        const date = new Date(value);
+        return Number.isNaN(date.getTime()) ? null : { year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() };
+    }
+
     function getMonthKey(dateStr, fallbackDate) {
-        if (dateStr) {
-            let parts = String(dateStr).split(/[./-]/);
-            if (parts.length >= 2) {
-                let m = parseInt(parts[1], 10);
-                let y = parts.length === 3 ? parseInt(parts[2], 10) : new Date().getFullYear();
-                if (y < 2000) y = new Date().getFullYear();
-                if (!isNaN(m) && !isNaN(y)) return String(m).padStart(2, '0') + '/' + y;
-            }
-        }
-        let d = new Date(fallbackDate);
-        if (isNaN(d)) d = new Date();
-        return String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+        const fallback = campaignFallbackDate(fallbackDate);
+        const date = parseCampaignDate(dateStr, fallback?.year || new Date().getFullYear()) || fallback || campaignFallbackDate(new Date());
+        return String(date.month).padStart(2, '0') + '/' + date.year;
+    }
+
+    function campaignEndpoints(ct, fallbackDate) {
+        const rawStart = ct?.start, rawEnd = ct?.end || ct?.ketThuc;
+        const fallback = campaignFallbackDate(fallbackDate);
+        const explicitStart = parseCampaignDate(rawStart), explicitEnd = parseCampaignDate(rawEnd);
+        let start = explicitStart || parseCampaignDate(rawStart, explicitEnd?.year || fallback?.year || new Date().getFullYear());
+        let end = explicitEnd || parseCampaignDate(rawEnd, start?.year || fallback?.year || new Date().getFullYear());
+        if (start && end && !explicitEnd && end.month < start.month) end = parseCampaignDate(rawEnd, start.year + 1);
+        if (start && end && !explicitStart && explicitEnd && start.month > end.month) start = parseCampaignDate(rawStart, end.year - 1);
+        return [start, end];
     }
 
     function isPhieuInMonth(phieu, monthVal) {
         if (!monthVal) return true;
-        if (!phieu || !Array.isArray(phieu.chiTiet)) return false; 
-        
-        let targetMonthStr = monthVal.split('-')[1]; 
-        let targetMonthNum = parseInt(targetMonthStr, 10); 
+        if (!phieu || !Array.isArray(phieu.chiTiet) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(monthVal)) return false;
+        const [year, month] = monthVal.split('-').map(Number);
+        // Preserve the old rule: a proposal matches its start OR end month.
+        return phieu.chiTiet.some(ct => campaignEndpoints(ct, phieu.ngayTao).some(date => date && date.year === year && date.month === month));
+    }
 
-        for (let ct of phieu.chiTiet) {
-            let s = ct && ct.start ? String(ct.start).trim() : "";
-            let e = ct && ct.end ? String(ct.end).trim() : "";
-            
-            function extractMonth(dateStr) {
-                if (!dateStr) return null;
-                let parts = dateStr.split(/[./-]/);
-                if (parts.length >= 2) return parseInt(parts[1], 10);
-                return null;
-            }
-            if (extractMonth(s) === targetMonthNum || extractMonth(e) === targetMonthNum) {
-                return true; 
-            }
-        }
-        return false;
+    function approvedItemAdvance(item) {
+        return Math.round(Math.max(0, Number(item.nsDuyet) || 0) * (Number(item.phieuObj.advPercent) || 0) / 100);
     }
 
     function checkKpiDacBiet(phieuObj) {
@@ -1598,7 +1615,7 @@ body.dark-mode .dash-header-left img {
       if (savedSession) {
         try {
           loggedInUser = JSON.parse(savedSession);
-          if (loggedInUser && loggedInUser.role) {
+          if (loggedInUser && loggedInUser.role && loggedInUser.token) {
             document.getElementById('loginScreen').style.display = 'none'; 
             document.getElementById('dashboardScreen').style.display = 'flex'; 
             document.getElementById('userInfo').innerText = `Xin chào, ${loggedInUser.name} - ${ROLE_TITLES[loggedInUser.role] || loggedInUser.role}`;
@@ -1644,19 +1661,23 @@ body.dark-mode .dash-header-left img {
       .then(response => response.json())
       .then(result => {
         requestQueue.shift();
-        if (typeof task.callback === 'function') task.callback(result);
+        if(result && result.code==='AUTH_REQUIRED') {
+          requestQueue=[];isProcessingQueue=false;localStorage.removeItem('avh_admin_session');alert(result.message);window.location.reload();return;
+        }
+        try { if (typeof task.callback === 'function') task.callback(result); }
+        catch(callbackError) { console.error(callbackError); showLoading(false); alert('Lỗi xử lý giao diện: '+callbackError.message); }
         processNextInQueue();
       })
       .catch(error => {
         console.error("Lỗi gửi dữ liệu:", error);
         if (!task.retryCount) task.retryCount = 0;
         task.retryCount++;
-        if (task.retryCount <= 3) {
+        if (["login","getDashboardData"].includes(task.payload.action) && task.retryCount <= 3) {
           setTimeout(processNextInQueue, 1000);
         } else {
           requestQueue.shift();
           alert(`Cảnh báo: Không thể đồng bộ đơn ${task.payload.idPhieu || ''}. Vui lòng bấm F5 kiểm tra lại!`);
-          if (typeof task.callback === 'function') task.callback({ success: false, message: "Lỗi mạng" });
+          try { if (typeof task.callback === 'function') task.callback({ success: false, message: "Lỗi mạng; chưa xác định máy chủ đã ghi hay chưa." }); } catch(e) { console.error(e); showLoading(false); }
           processNextInQueue();
         }
       });
@@ -1664,6 +1685,7 @@ body.dark-mode .dash-header-left img {
 
     function callAPI(action, params, successCallback) {
       let payload = { action: action };
+      if (action !== "login" && loggedInUser) { payload.token=loggedInUser.token; payload.role=currentViewRole || loggedInUser.role; }
       for (let key in params) { payload[key] = params[key]; }
 
       requestQueue.push({
@@ -1697,7 +1719,7 @@ body.dark-mode .dash-header-left img {
       });
     }
 
-    function logout() { localStorage.removeItem("avh_admin_session"); window.location.reload(); }
+    function logout() { callAPI("logout", {}, function(){localStorage.removeItem("avh_admin_session");window.location.reload();}); }
 
     function switchTab(tabName) {
       document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active')); document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
@@ -1708,7 +1730,7 @@ body.dark-mode .dash-header-left img {
 
     function simulateRole(role) {
       currentViewRole = role; showLoading(true);
-      let isHighLevel = (role === 'MKT' || role === 'TPMKT' || role === 'BLD' || role === 'SUPER_ADMIN' || role === 'PTGD' || role === 'GDCN');
+      let isHighLevel = (role === 'MKT' || role === 'TPMKT' || role === 'BLD' || role === 'SUPER_ADMIN' || role === 'PTGD' || role === 'GDCN' || role === 'BLD_GDCN');
       
       let btnBulk = document.getElementById('btnBulkApproveAdv');
       if (btnBulk) btnBulk.style.display = (role === 'BLD' || role === 'SUPER_ADMIN' || role === 'TPMKT') ? 'inline-block' : 'none';
@@ -1723,7 +1745,7 @@ body.dark-mode .dash-header-left img {
       let today = new Date(); let m = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0'); document.getElementById('reportMonth').value = m;
       
       let depts = loggedInUser.managedDepartments;
-      if (currentViewRole === 'PTGD' || currentViewRole === 'SUPER_ADMIN' || currentViewRole === 'BLD' || currentViewRole === 'BLD_GDCN') {
+      if (currentViewRole === 'PTGD' || currentViewRole === 'SUPER_ADMIN' || currentViewRole === 'BLD') {
           depts = ['ALL'];
       }
       const deptsString = JSON.stringify(depts);
@@ -1866,8 +1888,8 @@ body.dark-mode .dash-header-left img {
       
       flatItems.forEach((item) => {
         if (item.khoi !== currentKhoi) {
-          if (currentKhoi !== null) { html += `<tr style="background:#e8f4fc; font-weight:bold;"><td colspan="5" style="text-align:right; color:var(--primary-blue);">TỔNG CỘNG KHỐI ${currentKhoi}</td><td style="color:var(--danger); font-size:15px;">${formatNumber(khoiBudget)}</td><td style="color:var(--success-green); font-size:15px;">${formatNumber(khoiAdvance)}</td><td></td></tr>`; }
-          currentKhoi = item.khoi; khoiBudget = 0; khoiAdvance = 0; html += `<tr style="background:#0b1f8c; color:white; font-weight:bold; text-transform:uppercase;"><td colspan="8" style="text-align:center; padding:10px 15px;">🏢 KHỐI: ${currentKhoi}</td></tr>`;
+          if (currentKhoi !== null) { html += `<tr style="background:#e8f4fc; font-weight:bold;"><td colspan="5" style="text-align:right; color:var(--primary-blue);">TỔNG CỘNG KHỐI ${escapeHtml(currentKhoi)}</td><td style="color:var(--danger); font-size:15px;">${formatNumber(khoiBudget)}</td><td style="color:var(--success-green); font-size:15px;">${formatNumber(khoiAdvance)}</td><td></td></tr>`; }
+          currentKhoi = item.khoi; khoiBudget = 0; khoiAdvance = 0; html += `<tr style="background:#0b1f8c; color:white; font-weight:bold; text-transform:uppercase;"><td colspan="8" style="text-align:center; padding:10px 15px;">🏢 KHỐI: ${escapeHtml(currentKhoi)}</td></tr>`;
         }
         let addBudget = (item.isKpiDacBiet || item.isTruyThu) ? 0 : item.nganSach;
         let addAdvance = (item.isKpiDacBiet || item.isTruyThu) ? 0 : item.tamUng;
@@ -1883,7 +1905,7 @@ body.dark-mode .dash-header-left img {
         let tenNhomRaw = String(item.tenNhom || "");
         let isGoiTong = tenNhomRaw.includes('[GÓI TỔNG]');
         
-        let tenNhomHtml = isGoiTong ? `<span style="color:#d32f2f; font-weight:900; font-size:13px; text-transform: uppercase;">${tenNhomRaw}</span>` : `<span style="color:var(--primary-blue); font-weight:bold;">${tenNhomRaw}</span>`;
+        let tenNhomHtml = isGoiTong ? `<span style="color:#d32f2f; font-weight:900; font-size:13px; text-transform: uppercase;">${escapeHtml(tenNhomRaw)}</span>` : `<span style="color:var(--primary-blue); font-weight:bold;">${escapeHtml(tenNhomRaw)}</span>`;
             
         let tvDisplay = "";
         if (isGoiTong) {
@@ -1896,15 +1918,15 @@ body.dark-mode .dash-header-left img {
                     let groupName = match[1].trim();
                     let members = match[2].split(','); 
                     let marginTop = index === 0 ? "0px" : "12px"; 
-                    formattedGtTv += `<div style="font-weight: 700; color: #0b1f8c; margin-top: ${marginTop}; margin-bottom: 4px; font-size: 13px;">${groupName}</div>`;
-                    members.forEach(member => { if (member.trim()) formattedGtTv += `<div style="padding-left: 15px; color: #333; margin-bottom: 2px;">• ${member.trim()}</div>`; });
+                    formattedGtTv += `<div style="font-weight: 700; color: #0b1f8c; margin-top: ${marginTop}; margin-bottom: 4px; font-size: 13px;">${escapeHtml(groupName)}</div>`;
+                    members.forEach(member => { if (member.trim()) formattedGtTv += `<div style="padding-left: 15px; color: #333; margin-bottom: 2px;">• ${escapeHtml(member.trim())}</div>`; });
                 } else {
-                    formattedGtTv += `<div style="margin-top: 8px;">${groupText}</div>`;
+                    formattedGtTv += `<div style="margin-top: 8px;">${escapeHtml(groupText)}</div>`;
                 }
             });
             tvDisplay = `<div style="padding: 10px 12px 12px 12px; background: #fef5f5; border-left: 3px solid #d32f2f; border-radius: 4px; font-size: 12px; line-height: 1.6; box-shadow: inset 0 0 5px rgba(0,0,0,0.02);">${formattedGtTv}</div>`;
         } else {
-            tvDisplay = rawTv.replace(/<br>/g, '\n').split('\n').join('<br>'); 
+            tvDisplay = rawTv.replace(/<br>/g, '\n').split('\n').map(escapeHtml).join('<br>'); 
         }
 
         let kpiText = item.isKpiDacBiet ? '<b style="color:#8e44ad;">(Nhóm KPI Đặc biệt)</b><br>' : '';
@@ -1917,16 +1939,16 @@ body.dark-mode .dash-header-left img {
         let bdgDisplay = item.isTruyThu ? `<s style="opacity:0.6;">${formatNumber(item.nganSach)}</s>` : formatNumber(item.nganSach);
         let advDisplay = item.isTruyThu ? `<s style="opacity:0.6;">${formatNumber(item.tamUng)}</s><br><span style="font-size:10px; color:#d32f2f; font-weight:800;">(Truy thu tạm ứng đã chi)</span>` : formatNumber(item.tamUng);
 
-        html += `<tr class="${rowCls}"><td><b>${item.idPhieu}</b></td><td style="font-weight: bold; color: var(--primary-blue);">${tenNhomHtml}</td><td style="text-align:left; font-size:12px; line-height: 1.4;">${kpiText}${tvDisplay}</td><td><b>Phòng:</b> ${item.phong}</td><td style="color:var(--primary-blue); font-weight:bold;">${item.tenDuAn}</td><td style="color:var(--danger); font-weight:bold; font-size:15px;">${bdgDisplay}</td><td style="${bgStyle} color:var(--danger); font-weight:bold; font-size:14px;">${advDisplay}</td><td style="${bgStyle}">${advStatusText}</td></tr>`;
+        html += `<tr class="${rowCls}"><td><b>${escapeHtml(item.idPhieu)}</b></td><td style="font-weight: bold; color: var(--primary-blue);">${tenNhomHtml}</td><td style="text-align:left; font-size:12px; line-height: 1.4;">${kpiText}${tvDisplay}</td><td><b>Phòng:</b> ${escapeHtml(item.phong)}</td><td style="color:var(--primary-blue); font-weight:bold;">${escapeHtml(item.tenDuAn)}</td><td style="color:var(--danger); font-weight:bold; font-size:15px;">${bdgDisplay}</td><td style="${bgStyle} color:var(--danger); font-weight:bold; font-size:14px;">${advDisplay}</td><td style="${bgStyle}">${advStatusText}</td></tr>`;
       });
 
-      if (currentKhoi !== null) { html += `<tr style="background:#e8f4fc; font-weight:bold;"><td colspan="5" style="text-align:right; color:var(--primary-blue);">TỔNG CỘNG KHỐI ${currentKhoi}</td><td style="color:var(--danger); font-size:15px;">${formatNumber(khoiBudget)}</td><td style="color:var(--success-green); font-size:15px;">${formatNumber(khoiAdvance)}</td><td></td></tr>`; }
+      if (currentKhoi !== null) { html += `<tr style="background:#e8f4fc; font-weight:bold;"><td colspan="5" style="text-align:right; color:var(--primary-blue);">TỔNG CỘNG KHỐI ${escapeHtml(currentKhoi)}</td><td style="color:var(--danger); font-size:15px;">${formatNumber(khoiBudget)}</td><td style="color:var(--success-green); font-size:15px;">${formatNumber(khoiAdvance)}</td><td></td></tr>`; }
       tbody.innerHTML = html;
       
       let mDisplay = month.split('-')[1] + '/' + month.split('-')[0];
       let cardsHtml = `<div style="display:flex; gap: 20px; flex-wrap: wrap; margin-bottom: 20px;"><div style="background:var(--primary-blue); color:white; padding:25px; border-radius:12px; flex:1; box-shadow: 0 5px 15px rgba(0,0,0,0.1);"><div style="font-size:14px; text-transform: uppercase;">TỔNG NGÂN SÁCH MKT ĐƯỢC DUYỆT TRONG ${mDisplay}</div><div style="font-size:32px; font-weight:900; margin-top: 5px;">${formatNumber(totalBudget)} VNĐ</div></div><div style="background:var(--success-green); color:white; padding:25px; border-radius:12px; flex:1; box-shadow: 0 5px 15px rgba(0,0,0,0.1);"><div style="font-size:14px; text-transform: uppercase;">TỔNG TIỀN ĐÃ TẠM ỨNG ĐẦU KỲ</div><div style="font-size:32px; font-weight:900; margin-top: 5px;">${formatNumber(totalAdvance)} VNĐ</div></div></div>`;
-      cardsHtml += `<table class="summary-table" style="margin-top:20px;"><tr><th style="text-align:left; background:#34495e; color:#ffffff; width:60%;">Thống kê ngân sách theo Dự Án</th><th style="background:#34495e; color:#ffffff;">Tổng Tiền Được Duyệt</th></tr>`;
-      let countPrj = 0; for(let prj in projectTotals) { cardsHtml += `<tr><td style="text-align:left;"><b>${prj}</b></td><td style="color:var(--danger); font-size:16px;">${formatNumber(projectTotals[prj].nganSach)}</td></tr>`; countPrj++; }
+      cardsHtml += `<table class="summary-table" style="margin-top:20px;"><tr><th style="text-align:left; background:#34495e; width:60%;">Thống kê ngân sách theo Dự Án</th><th style="background:#34495e;">Tổng Tiền Được Duyệt</th></tr>`;
+      let countPrj = 0; for(let prj in projectTotals) { cardsHtml += `<tr><td style="text-align:left;"><b>${escapeHtml(prj)}</b></td><td style="color:var(--danger); font-size:16px;">${formatNumber(projectTotals[prj].nganSach)}</td></tr>`; countPrj++; }
       if(countPrj === 0) cardsHtml += `<tr><td colspan="2" style="text-align:center; font-weight:normal; color:#999;">Không có dữ liệu trong tháng này</td></tr>`; cardsHtml += `</table>`;
       document.getElementById('reportSummaryCards').innerHTML = cardsHtml; applyGlobalSearch(); 
     }
@@ -1965,11 +1987,11 @@ body.dark-mode .dash-header-left img {
 
         let excelHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><style>table { border-collapse: collapse; } th, td { font-size: 14pt; font-family: 'Times New Roman', serif; vertical-align: middle; padding: 5px; border: 0.5pt solid #000000; } .bg-head { background-color: #0b1f8c; color: #ffffff; font-weight: bold; text-align: center; } .bg-total { background-color: #e8f4fc; font-weight: bold; color: #c00000; text-align: right; } .bg-prj { background-color: #d4efff; font-weight: bold; color: #0b1f8c; text-align: left; font-size: 15pt; border: none; } .num { text-align: right; } .center { text-align: center; } .left { text-align: left; } .bold { font-weight: bold; } .no-border { border: none !important; }</style></head><body><h2>BÁO CÁO TỔNG HỢP CHIẾN DỊCH MARKETING THÁNG ${mDisplay}</h2><table style="border:none;"><tr><td colspan="4" class="bold left no-border">Tổng ngân sách được duyệt:</td><td colspan="6" class="num bold no-border">${formatNumber(totalBudget)} VNĐ</td></tr><tr><td colspan="4" class="bold left no-border">Tổng tiền đã tạm ứng đầu kỳ:</td><td colspan="6" class="num bold no-border">${formatNumber(totalAdvance)} VNĐ</td></tr></table><br><table style="width: auto;"><thead><tr><td colspan="4" class="bold left no-border" style="font-size: 15pt;">BẢNG TỔNG HỢP NGÂN SÁCH THEO DỰ ÁN</td></tr><tr><th class="bg-head" style="width: 50px;">STT</th><th class="bg-head" style="width: 250px;">Dự Án</th><th class="bg-head" style="width: 200px;">Tổng Ngân Sách</th><th class="bg-head" style="width: 200px;">Tổng Tạm Ứng</th></tr></thead><tbody>`;
         let prjStt = 1; let sortedProjects = Object.keys(projectSummary).sort();
-        sortedProjects.forEach(prj => { excelHtml += `<tr><td class="center">${prjStt++}</td><td class="bold left">${prj}</td><td class="num">${formatNumber(projectSummary[prj].nganSach)}</td><td class="num">${formatNumber(projectSummary[prj].tamUng)}</td></tr>`; });
+        sortedProjects.forEach(prj => { excelHtml += `<tr><td class="center">${prjStt++}</td><td class="bold left">${escapeHtml(prj)}</td><td class="num">${formatNumber(projectSummary[prj].nganSach)}</td><td class="num">${formatNumber(projectSummary[prj].tamUng)}</td></tr>`; });
         excelHtml += `<tr><td colspan="2" class="bg-total center">TỔNG CỘNG</td><td class="bg-total num">${formatNumber(totalBudget)}</td><td class="bg-total num">${formatNumber(totalAdvance)}</td></tr></tbody></table><br><div class="bold left" style="font-size: 15pt; margin-bottom: 5px;">CHI TIẾT ĐĂNG KÝ THEO TỪNG DỰ ÁN</div>`;
         sortedProjects.forEach(prj => {
           let items = itemsByProject[prj]; items.sort((a, b) => { if (a.khoi !== b.khoi) return a.khoi.localeCompare(b.khoi); if (a.phong !== b.phong) return a.phong.localeCompare(b.phong); return (a.tenNhom||"").localeCompare(b.tenNhom||""); });
-          excelHtml += `<table><thead><tr><td colspan="10" class="bg-prj no-border">DỰ ÁN: ${prj.toUpperCase()}</td></tr><tr><th class="bg-head">STT</th><th class="bg-head">Mã Phiếu</th><th class="bg-head">Tên Nhóm</th><th class="bg-head">Thành Viên</th><th class="bg-head">Phòng</th><th class="bg-head">Khối</th><th class="bg-head">Dự Án</th><th class="bg-head">Ngân Sách (BLĐ Duyệt)</th><th class="bg-head">Tạm Ứng Đầu Kỳ</th><th class="bg-head">Trạng Thái</th></tr></thead><tbody>`;
+          excelHtml += `<table><thead><tr><td colspan="10" class="bg-prj no-border">DỰ ÁN: ${escapeHtml(prj.toUpperCase())}</td></tr><tr><th class="bg-head">STT</th><th class="bg-head">Mã Phiếu</th><th class="bg-head">Tên Nhóm</th><th class="bg-head">Thành Viên</th><th class="bg-head">Phòng</th><th class="bg-head">Khối</th><th class="bg-head">Dự Án</th><th class="bg-head">Ngân Sách (BLĐ Duyệt)</th><th class="bg-head">Tạm Ứng Đầu Kỳ</th><th class="bg-head">Trạng Thái</th></tr></thead><tbody>`;
           let itemStt = 1; let sumPrjNganSach = 0; let sumPrjTamUng = 0;
           items.forEach(item => {
             let isAppr = (item.trangThaiTU === 'APPROVED_TU'); 
@@ -1985,9 +2007,9 @@ body.dark-mode .dash-header-left img {
             let bdgDisp = item.isTruyThu ? 0 : item.nganSach;
             let advDisp = item.isTruyThu ? 0 : item.tamUng;
 
-            excelHtml += `<tr><td class="center">${itemStt++}</td><td class="center bold">${item.idPhieu}</td><td class="center bold">${item.tenNhom}</td><td class="left" style="white-space: pre-wrap;">${excelMembers}</td><td class="center">${item.phong}</td><td class="center">${item.khoi}</td><td class="center bold">${item.tenDuAn}</td><td class="num">${formatNumber(bdgDisp)}</td><td class="num"${bgClass}>${formatNumber(advDisp)}</td><td class="center bold"${bgClass}>${trangThaiText}</td></tr>`;
+            excelHtml += `<tr><td class="center">${itemStt++}</td><td class="center bold">${escapeHtml(item.idPhieu)}</td><td class="center bold">${escapeHtml(item.tenNhom)}</td><td class="left" style="white-space: pre-wrap;">${escapeHtml(excelMembers)}</td><td class="center">${escapeHtml(item.phong)}</td><td class="center">${escapeHtml(item.khoi)}</td><td class="center bold">${escapeHtml(item.tenDuAn)}</td><td class="num">${formatNumber(bdgDisp)}</td><td class="num"${bgClass}>${formatNumber(advDisp)}</td><td class="center bold"${bgClass}>${trangThaiText}</td></tr>`;
           });
-          excelHtml += `<tr><td colspan="7" class="bg-total center">TỔNG CỘNG ${prj.toUpperCase()}</td><td class="bg-total num">${formatNumber(sumPrjNganSach)}</td><td class="bg-total num">${formatNumber(sumPrjTamUng)}</td><td class="bg-total"></td></tr></tbody></table><br>`;
+          excelHtml += `<tr><td colspan="7" class="bg-total center">TỔNG CỘNG ${escapeHtml(prj.toUpperCase())}</td><td class="bg-total num">${formatNumber(sumPrjNganSach)}</td><td class="bg-total num">${formatNumber(sumPrjTamUng)}</td><td class="bg-total"></td></tr></tbody></table><br>`;
         });
         excelHtml += `</body></html>`;
         let blob = new Blob(["\uFEFF" + excelHtml], { type: "application/vnd.ms-excel;charset=utf-8" }); let url = URL.createObjectURL(blob); let a = document.createElement("a"); a.href = url; a.download = "Bao_Cao_MKT_AnVietHomes_" + mDisplay.replace('/','_') + ".xls"; document.body.appendChild(a); a.click(); document.body.removeChild(a);
@@ -2000,7 +2022,7 @@ body.dark-mode .dash-header-left img {
     }
 
     function recalcBLDSummary() {
-      let isBLD = (currentViewRole === 'BLD' || currentViewRole === 'SUPER_ADMIN'); 
+      let isBLD = (currentViewRole === 'BLD' || currentViewRole === 'SUPER_ADMIN' || currentViewRole === 'BLD_GDCN'); 
       let isMKT = (currentViewRole === 'MKT' || currentViewRole === 'TPMKT'); 
       let isPTGD = (currentViewRole === 'PTGD' || currentViewRole === 'GDCN');
       
@@ -2022,7 +2044,7 @@ body.dark-mode .dash-header-left img {
           let input = document.querySelector(`.bld-budget[data-id-dong="${item.idDong}"]`); 
           if (input) item.nsDuyet = parseNumber(input.value);
           
-          let advAmount = Math.round(item.nsDeXuat * (item.phieuObj.advPercent || 0) / 100);
+          let advAmount = approvedItemAdvance(item);
           
           // Kiểm tra nếu ngân sách duyệt bằng 0 (dự án bị từ chối) thì không cộng dồn vào tổng duyệt
           let isProjectRejected = (item.nsDuyet === 0);
@@ -2059,18 +2081,41 @@ body.dark-mode .dash-header-left img {
       let htmlKhoi = '', htmlDuAn = ''; 
       Object.keys(sumDxKhoi).sort().forEach(kId => {
          let tenKhoiGoc = khoiMap[kId] || kId;
-         htmlKhoi += `<tr><td style="text-align:left; font-weight:bold;">${tenKhoiGoc}</td><td>${formatNumber(sumDxKhoi[kId])}</td><td style="color:var(--primary-blue); font-weight:bold;">${formatNumber(isPTGD ? sumAdvKhoi[kId] : sumDuyetKhoi[kId])}</td></tr>`;
+         htmlKhoi += `<tr><td style="text-align:left; font-weight:bold;">${escapeHtml(tenKhoiGoc)}</td><td>${formatNumber(sumDxKhoi[kId])}</td><td style="color:var(--primary-blue); font-weight:bold;">${formatNumber(isPTGD ? sumAdvKhoi[kId] : sumDuyetKhoi[kId])}</td></tr>`;
       });
       htmlKhoi += `<tr style="background:#fffaf0; font-weight:bold;"><td style="text-align:right;">TỔNG CỘNG</td><td>${formatNumber(grandDeXuat)}</td><td style="color:var(--primary-blue);">${formatNumber(isPTGD ? grandAdv : grandDuyet)}</td></tr>`;
       
       Object.keys(sumDxDuAnTop).sort().forEach(d => {
-         htmlDuAn += `<tr><td style="text-align:left; font-weight:bold;">${d}</td><td>${formatNumber(sumDxDuAnTop[d])}</td><td style="color:var(--primary-blue); font-weight:bold;">${formatNumber(isPTGD ? sumAdvDuAnTop[d] : sumDuyetDuAnTop[d])}</td></tr>`;
+         htmlDuAn += `<tr><td style="text-align:left; font-weight:bold;">${escapeHtml(d)}</td><td>${formatNumber(sumDxDuAnTop[d])}</td><td style="color:var(--primary-blue); font-weight:bold;">${formatNumber(isPTGD ? sumAdvDuAnTop[d] : sumDuyetDuAnTop[d])}</td></tr>`;
       });
       htmlDuAn += `<tr style="background:#fffaf0; font-weight:bold;"><td style="text-align:right;">TỔNG CỘNG</td><td>${formatNumber(grandDeXuat)}</td><td style="color:var(--primary-blue);">${formatNumber(isPTGD ? grandAdv : grandDuyet)}</td></tr>`;
 
       document.querySelector('#tbodySumKhoi').innerHTML = htmlKhoi;
       document.querySelector('#tbodySumDuAn').innerHTML = htmlDuAn;
 
+      if (isPTGD) {
+          const itemsById = new Map(bldItemsArray.map(item => [String(item.idDong), item]));
+          document.querySelectorAll('table').forEach(table => {
+              if (!table.querySelector('[data-adv-group]')) return;
+              const totals = new Map();
+              table.querySelectorAll('tr[data-id-dong]').forEach(row => {
+                  let item = itemsById.get(row.dataset.idDong);
+                  if (!item) {
+                      const phieu = globalData.find(p => String(p.idPhieu) === row.dataset.idPhieu);
+                      const ct = phieu?.chiTiet?.find(c => String(c.idDong) === row.dataset.idDong);
+                      if (ct) item = { nsDuyet: Number(ct.nganSachDuyet || 0), phieuObj: phieu, trangThai: phieu.trangThai };
+                  }
+                  const cb = row.querySelector('.cb-print-item');
+                  if (!item || !cb) return;
+                  const amount = (item.trangThai || '').startsWith('REJECTED') || checkKpiDacBiet(item.phieuObj) || item.phieuObj.isTruyThu === true ? 0 : approvedItemAdvance(item);
+                  ['total', 'khoi:' + cb.dataset.khoi, 'phong:' + cb.dataset.phong, 'duan:' + cb.dataset.duan].forEach(key => totals.set(key, (totals.get(key) || 0) + amount));
+              });
+              table.querySelectorAll('[data-adv-group]').forEach(cell => {
+                  const key = cell.dataset.advGroup === 'total' ? 'total' : cell.dataset.advGroup + ':' + cell.dataset.advKey;
+                  cell.innerText = formatNumber(totals.get(key) || 0);
+              });
+          });
+      }
       if (isBLD || isMKT) {
           for(let k in inlineSumDuyetKhoi) { let el = document.getElementById('sum_duyet_khoi_' + k); if(el) el.innerText = formatNumber(inlineSumDuyetKhoi[k]); }
           for(let p in inlineSumDuyetPhong) { let el = document.getElementById('sum_duyet_phong_' + p); if(el) el.innerText = formatNumber(inlineSumDuyetPhong[p]); }
@@ -2088,12 +2133,12 @@ body.dark-mode .dash-header-left img {
       let titleEl = document.getElementById('modalTitleText');
       if(type === 'advance') titleEl.innerText = "CHI TIẾT ĐƠN TẠM ỨNG MARKETING"; else titleEl.innerText = "ĐỀ XUẤT CHIẾN DỊCH MARKETING GỐC";
 
-      let cleanTV = String(phieu.thanhVien||"").replace(/,/g, '<br>');
-      document.getElementById('modalInfoGrid').innerHTML = `<div><b>Mã phiếu:</b> ${phieu.idPhieu}</div><div><b>Phòng ban:</b> ${phieu.phongKD}</div><div><b>Tên nhóm:</b> ${phieu.tenNhom}</div><div><b>Thành viên:</b><br>${cleanTV}</div>`;
+      let cleanTV = escapeHtml(phieu.thanhVien||"").replace(/,/g, '<br>');
+      document.getElementById('modalInfoGrid').innerHTML = `<div><b>Mã phiếu:</b> ${escapeHtml(phieu.idPhieu)}</div><div><b>Phòng ban:</b> ${escapeHtml(phieu.phongKD)}</div><div><b>Tên nhóm:</b> ${escapeHtml(phieu.tenNhom)}</div><div><b>Thành viên:</b><br>${cleanTV}</div>`;
       let tBody = '';
       (phieu.chiTiet || []).forEach(ct => { 
         let badgeStatus = Number(ct.nganSachDuyet || 0) > 0 ? `<span style="color:var(--success-green); font-weight:bold;">Đồng ý</span>` : `<span style="color:var(--danger); font-weight:bold;">Từ chối</span>`;
-        tBody += `<tr><td style="text-align:center; padding:8px; border:1px solid #ccc;">${ct.tenDuAn}</td><td style="text-align:center; border:1px solid #ccc; font-weight:bold;">${formatNumber(ct.nganSachDeXuat)}</td><td style="text-align:center; border:1px solid #ccc; font-weight:bold; color:var(--danger);">${formatNumber(ct.nganSachDuyet || 0)}</td><td style="text-align:center; border:1px solid #ccc;">${badgeStatus}</td><td style="text-align:center; border:1px solid #ccc;">${ct.kpi}</td><td style="text-align:center; border:1px solid #ccc;">${ct.channel}</td></tr>`; 
+        tBody += `<tr><td style="text-align:center; padding:8px; border:1px solid #ccc;">${escapeHtml(ct.tenDuAn)}</td><td style="text-align:center; border:1px solid #ccc; font-weight:bold;">${formatNumber(ct.nganSachDeXuat)}</td><td style="text-align:center; border:1px solid #ccc; font-weight:bold; color:var(--danger);">${formatNumber(ct.nganSachDuyet || 0)}</td><td style="text-align:center; border:1px solid #ccc;">${badgeStatus}</td><td style="text-align:center; border:1px solid #ccc;">${escapeHtml(ct.kpi)}</td><td style="text-align:center; border:1px solid #ccc;">${escapeHtml(ct.channel)}</td></tr>`; 
       });
       document.getElementById('modalTableBody').innerHTML = tBody; document.getElementById('viewFormModal').style.display = 'flex';
     }
@@ -2105,7 +2150,7 @@ body.dark-mode .dash-header-left img {
           renderTableByRole(currentViewRole);
           applyGlobalSearch(); 
           callAPI("updateStatus", { data: JSON.stringify({ idPhieu: idPhieu, isKpiDacBiet: cb.checked, newStatus: targetPhieu.trangThai }) }, function(res) {
-              if(!res || !res.success) alert("Lỗi đồng bộ máy chủ!");
+              if(!res || !res.success) { alert(res?.message || "Lỗi đồng bộ. Vui lòng kiểm tra lại."); simulateRole(currentViewRole); }
           });
       }
     }
@@ -2124,7 +2169,7 @@ body.dark-mode .dash-header-left img {
             renderTableByRole(currentViewRole);
             applyGlobalSearch(); 
             callAPI("updateStatus", { data: JSON.stringify({ idPhieu: idPhieu, isTruyThu: isChecked, newStatus: targetPhieu.trangThai }) }, function(res) {
-                if(!res || !res.success) { alert("Lỗi đồng bộ máy chủ! Vui lòng kiểm tra lại mạng."); }
+                if(!res || !res.success) { alert(res?.message || "Lỗi đồng bộ. Vui lòng kiểm tra lại."); simulateRole(currentViewRole); }
             });
         }
     }
@@ -2134,7 +2179,7 @@ body.dark-mode .dash-header-left img {
       if (st.startsWith('REJECTED')) {
           let rCode = role;
           if(role === 'GDKD_KIEM_TPKD') rCode = 'GDKD';
-          if(role === 'GDCN') rCode = 'PTGD';
+          if(role === 'GDCN' && st === 'REJECTED_PTGD') rCode = 'PTGD';
           if(role === 'MKT') rCode = 'TPMKT';
           if(role === 'SUPER_ADMIN') rCode = 'BLD';
           if (st === 'REJECTED_' + rCode || st === 'REJECTED') { return 'REJECTED_MINE'; }
@@ -2186,7 +2231,7 @@ body.dark-mode .dash-header-left img {
                 if (statusTd) statusTd.innerHTML = `<span style="color:var(--success-green); font-weight:700;">ĐÃ DUYỆT</span>`;
               } else {
                 let pStr = newStatus.replace('PENDING_', 'CHỜ ');
-                if (statusTd) statusTd.innerHTML = `<span style="color:var(--warning); font-weight:700;">${pStr}</span>`;
+                if (statusTd) statusTd.innerHTML = `<span style="color:var(--warning); font-weight:700;">${escapeHtml(pStr)}</span>`;
               }
               
               if (actionTd) {
@@ -2195,7 +2240,7 @@ body.dark-mode .dash-header-left img {
             }
 
             callAPI("updateStatus", { data: JSON.stringify({ idPhieu: idPhieu, newStatus: newStatus, isNewSale: isNewSaleVal }) }, function(res) { 
-              if(!res || !res.success) console.error("Lỗi đồng bộ trạng thái!");
+              if(!res || !res.success) { alert(res?.message || "Lỗi đồng bộ. Vui lòng kiểm tra lại."); simulateRole(currentViewRole); }
             });
         };
 
@@ -2234,7 +2279,7 @@ body.dark-mode .dash-header-left img {
 
       let today = new Date();
       let activeDate = new Date(today);
-      if (today.getDate() > 23) activeDate.setMonth(activeDate.getMonth() + 1);
+      if (today.getDate() > 23) { activeDate.setDate(1); activeDate.setMonth(activeDate.getMonth() + 1); }
       let activeMonthNum = activeDate.getMonth() + 1;
       let activeYearNum = activeDate.getFullYear();
 
@@ -2255,15 +2300,15 @@ body.dark-mode .dash-header-left img {
                 if (match) {
                     let groupName = match[1].trim(); let members = match[2].split(','); 
                     let marginTop = index === 0 ? "0px" : "12px"; 
-                    formattedGtTv += `<div style="font-weight: 700; color: #0b1f8c; margin-top: ${marginTop}; margin-bottom: 4px; font-size: 13px;">${groupName}</div>`;
-                    members.forEach(member => { if (member.trim()) formattedGtTv += `<div style="padding-left: 15px; color: #333; margin-bottom: 2px;">• ${member.trim()}</div>`; });
+                    formattedGtTv += `<div style="font-weight: 700; color: #0b1f8c; margin-top: ${marginTop}; margin-bottom: 4px; font-size: 13px;">${escapeHtml(groupName)}</div>`;
+                    members.forEach(member => { if (member.trim()) formattedGtTv += `<div style="padding-left: 15px; color: #333; margin-bottom: 2px;">• ${escapeHtml(member.trim())}</div>`; });
                 } else {
-                    formattedGtTv += `<div style="margin-top: 8px;">${groupText}</div>`;
+                    formattedGtTv += `<div style="margin-top: 8px;">${escapeHtml(groupText)}</div>`;
                 }
             });
             tv = `<div style="padding: 10px 12px 12px 12px; background: #fef5f5; border-left: 3px solid #d32f2f; border-radius: 4px; font-size: 12px; line-height: 1.6; box-shadow: inset 0 0 5px rgba(0,0,0,0.02);">${formattedGtTv}</div>`;
         } else {
-            tv = rawTv.split(',').join('<br>');
+            tv = rawTv.split(',').map(escapeHtml).join('<br>');
         }
         
         (phieu.chiTiet || []).forEach(ct => { 
@@ -2342,7 +2387,7 @@ body.dark-mode .dash-header-left img {
         
         itemsArray.forEach(item => {
             let kId = safeId(item.khoi); let pId = safeId(item.khoi + '|' + item.phong); let dId = safeId(item.khoi + '|' + item.phong + '|' + item.tenDuAn); 
-            let advAmt = Math.round(item.nsDeXuat * (item.phieuObj.advPercent || 0) / 100);
+            let advAmt = approvedItemAdvance(item);
             
             let isKpiDacBiet = checkKpiDacBiet(item.phieuObj);
             let isTruyThu = item.phieuObj.isTruyThu === true;
@@ -2363,29 +2408,29 @@ body.dark-mode .dash-header-left img {
 
         itemsArray.forEach((item) => {
           let kId = safeId(item.khoi); let pId = safeId(item.khoi + '|' + item.phong); let dId = safeId(item.khoi + '|' + item.phong + '|' + item.tenDuAn);
-          let advAmt = Math.round(item.nsDeXuat * (item.phieuObj.advPercent || 0) / 100);
+          let advAmt = approvedItemAdvance(item);
           let isKpiDacBiet = checkKpiDacBiet(item.phieuObj);
           let isTruyThu = item.phieuObj.isTruyThu === true;
           let isProjectRejected = (item.nsDuyet === 0);
           
           if(!item.trangThai.startsWith('REJECTED') && !isKpiDacBiet && !isTruyThu) { 
               localGrandDx += item.nsDeXuat; 
-              localGrandAdv += advAmt; 
+              if (!isProjectRejected) localGrandAdv += advAmt; 
               if (!isProjectRejected) localGrandDy += item.nsDuyet; 
           }
-          let searchData = `${item.khoi} ${item.phong} ${item.tenDuAn} ${item.thanhVien} ${item.phieuObj.tenNhom} ${item.ghiChu || ''} ${item.phieuObj.ghiChu || ''}`.replace(/<br>/g, ' ');
+          let searchData = `${escapeHtml(item.khoi)} ${escapeHtml(item.phong)} ${escapeHtml(item.tenDuAn)} ${item.thanhVien} ${item.phieuObj.tenNhom} ${item.ghiChu || ''} ${item.phieuObj.ghiChu || ''}`.replace(/<br>/g, ' ');
 
           if (currentKhoi !== kId) {
-              html += `<tr style="background:#0b1f8c; color:white; font-weight:bold; font-size: 14px; text-transform: uppercase;"><td colspan="${colBefore}" style="text-align:left; padding-left:15px;"><label style="cursor:pointer; display:inline-flex; align-items:center; gap:8px;"><input type="checkbox" class="cb-group-khoi" data-target="${kId}" onchange="toggleGroupCbs(this, 'khoi', '${kId}')" style="width:16px;height:16px; margin:0; cursor:pointer;">🏢 KHỐI: ${item.khoi}</label></td><td style="color:#f39c12;">${formatNumber(sumDxKhoi[kId])}</td>`;
-              if (isPTGD) { html += `<td></td><td style="color:#2ecc71;">${formatNumber(sumAdvKhoi[kId])}</td><td></td><td></td>`; } else if (isBLD || isMKT) { html += `<td id="sum_duyet_khoi_${kId}" style="color:#2ecc71;">0</td><td colspan="2"></td>`; } else { html += `<td></td>`; } html += `</tr>`; currentKhoi = kId;
+              html += `<tr style="background:#0b1f8c; color:white; font-weight:bold; font-size: 14px; text-transform: uppercase;"><td colspan="${colBefore}" style="text-align:left; padding-left:15px;"><label style="cursor:pointer; display:inline-flex; align-items:center; gap:8px;"><input type="checkbox" class="cb-group-khoi" data-target="${escapeHtml(kId)}" onchange="toggleGroupCbs(this, 'khoi', '${jsHtml(kId)}')" style="width:16px;height:16px; margin:0; cursor:pointer;">🏢 KHỐI: ${escapeHtml(item.khoi)}</label></td><td style="color:#f39c12;">${formatNumber(sumDxKhoi[kId])}</td>`;
+              if (isPTGD) { html += `<td></td><td style="color:#2ecc71;" data-adv-group="khoi" data-adv-key="${escapeHtml(kId)}">${formatNumber(sumAdvKhoi[kId])}</td><td></td><td></td>`; } else if (isBLD || isMKT) { html += `<td id="sum_duyet_khoi_${escapeHtml(kId)}" style="color:#2ecc71;">0</td><td colspan="2"></td>`; } else { html += `<td></td>`; } html += `</tr>`; currentKhoi = kId;
           }
           if (currentPhong !== pId) {
-              html += `<tr style="background:#d4efff; font-weight:bold; font-size: 13px;"><td colspan="${colBefore}" style="text-align:left; padding-left:35px; color:#0b1f8c;"><label style="cursor:pointer; display:inline-flex; align-items:center; gap:8px;"><input type="checkbox" class="cb-group-phong" data-parent-khoi="${kId}" data-target="${pId}" onchange="toggleGroupCbs(this, 'phong', '${pId}')" style="width:15px;height:15px; margin:0; cursor:pointer;">🏷️ PHÒNG: ${item.phong}</label></td><td style="color:#e74c3c;">${formatNumber(sumDxPhong[pId])}</td>`;
-              if (isPTGD) { html += `<td></td><td style="color:#0b1f8c;">${formatNumber(sumAdvPhong[pId])}</td><td></td><td></td>`; } else if (isBLD || isMKT) { html += `<td id="sum_duyet_phong_${pId}" style="color:#0b1f8c;">0</td><td colspan="2"></td>`; } else { html += `<td></td>`; } html += `</tr>`; currentPhong = pId;
+              html += `<tr style="background:#d4efff; font-weight:bold; font-size: 13px;"><td colspan="${colBefore}" style="text-align:left; padding-left:35px; color:#0b1f8c;"><label style="cursor:pointer; display:inline-flex; align-items:center; gap:8px;"><input type="checkbox" class="cb-group-phong" data-parent-khoi="${escapeHtml(kId)}" data-target="${escapeHtml(pId)}" onchange="toggleGroupCbs(this, 'phong', '${jsHtml(pId)}')" style="width:15px;height:15px; margin:0; cursor:pointer;">🏷️ PHÒNG: ${escapeHtml(item.phong)}</label></td><td style="color:#e74c3c;">${formatNumber(sumDxPhong[pId])}</td>`;
+              if (isPTGD) { html += `<td></td><td style="color:#0b1f8c;" data-adv-group="phong" data-adv-key="${escapeHtml(pId)}">${formatNumber(sumAdvPhong[pId])}</td><td></td><td></td>`; } else if (isBLD || isMKT) { html += `<td id="sum_duyet_phong_${escapeHtml(pId)}" style="color:#0b1f8c;">0</td><td colspan="2"></td>`; } else { html += `<td></td>`; } html += `</tr>`; currentPhong = pId;
           }
           if (currentDuAn !== dId) {
-              html += `<tr style="background:#f9f9f9; font-weight:bold; font-size: 13px;"><td colspan="${colBefore}" style="text-align:left; padding-left:55px; color:#333;"><label style="cursor:pointer; display:inline-flex; align-items:center; gap:8px;"><input type="checkbox" class="cb-group-duan" data-parent-khoi="${kId}" data-parent-phong="${pId}" data-target="${dId}" onchange="toggleGroupCbs(this, 'duan', '${dId}')" style="width:14px;height:14px; margin:0; cursor:pointer;">📌 Dự án: ${item.tenDuAn}</label></td><td>${formatNumber(sumDxDuAn[dId])}</td>`;
-              if (isPTGD) { html += `<td></td><td style="color:#333;">${formatNumber(sumAdvDuAn[dId])}</td><td></td><td></td>`; } else if (isBLD || isMKT) { html += `<td id="sum_duyet_duan_${dId}" style="color:#333;">0</td><td colspan="2"></td>`; } else { html += `<td></td>`; } html += `</tr>`; currentDuAn = dId;
+              html += `<tr style="background:#f9f9f9; font-weight:bold; font-size: 13px;"><td colspan="${colBefore}" style="text-align:left; padding-left:55px; color:#333;"><label style="cursor:pointer; display:inline-flex; align-items:center; gap:8px;"><input type="checkbox" class="cb-group-duan" data-parent-khoi="${escapeHtml(kId)}" data-parent-phong="${escapeHtml(pId)}" data-target="${escapeHtml(dId)}" onchange="toggleGroupCbs(this, 'duan', '${jsHtml(dId)}')" style="width:14px;height:14px; margin:0; cursor:pointer;">📌 Dự án: ${escapeHtml(item.tenDuAn)}</label></td><td>${formatNumber(sumDxDuAn[dId])}</td>`;
+              if (isPTGD) { html += `<td></td><td style="color:#333;" data-adv-group="duan" data-adv-key="${escapeHtml(dId)}">${formatNumber(sumAdvDuAn[dId])}</td><td></td><td></td>`; } else if (isBLD || isMKT) { html += `<td id="sum_duyet_duan_${escapeHtml(dId)}" style="color:#333;">0</td><td colspan="2"></td>`; } else { html += `<td></td>`; } html += `</tr>`; currentDuAn = dId;
           }
 
           let rowClass = item.trangThai === 'APPROVED_BY_BLD' ? 'row-approved' : (item.trangThai.startsWith('REJECTED') ? 'row-rejected' : '');
@@ -2408,19 +2453,19 @@ body.dark-mode .dash-header-left img {
           if (canEditMoney) {
               nsDuyetHtml = `
               <div style="display: flex; flex-direction: column; gap: 6px; align-items: flex-start;">
-                  <div style="font-weight: 800; color: var(--primary-blue); font-size: 12px;">📁 ${item.tenDuAn}</div>
+                  <div style="font-weight: 800; color: var(--primary-blue); font-size: 12px;">📁 ${escapeHtml(item.tenDuAn)}</div>
                   <div style="display: flex; align-items: center; gap: 8px;">
-                      <input type="text" class="input-budget bld-budget" data-id-dong="${item.idDong}" value="${formatNumber(item.nsDuyet)}" oninput="formatAndRecalc(this, '${item.idPhieu}')">
+                      <input type="text" class="input-budget bld-budget" data-id-dong="${escapeHtml(item.idDong)}" value="${formatNumber(item.nsDuyet)}" oninput="formatAndRecalc(this, '${jsHtml(item.idPhieu)}')">
                       <button type="button" class="btn-action" style="background: var(--danger); padding: 6px 10px; font-size: 11px;" onclick="rejectProjectInRow(this, ${item.nsDeXuat})">Từ chối dự án</button>
                   </div>
               </div>`;
           } else {
               let projStatusTag = isProjectRejected ? `<br><span style="color:var(--danger); font-size:11px; font-weight:bold; background:#ffebee; padding:2px 6px; border-radius:4px;">❌ Đã từ chối dự án này</span>` : `<br><span style="color:var(--success-green); font-size:11px; font-weight:bold;">✅ Đồng ý dự án</span>`;
-              nsDuyetHtml = `<div style="text-align: left;"><b>${item.tenDuAn}:</b> <span style="color:var(--danger); font-weight:bold;">${formatNumber(item.nsDuyet)}</span> ${projStatusTag}</div>`;
+              nsDuyetHtml = `<div style="text-align: left;"><b>${escapeHtml(item.tenDuAn)}:</b> <span style="color:var(--danger); font-weight:bold;">${formatNumber(item.nsDuyet)}</span> ${projStatusTag}</div>`;
           }
 
           let ghiChuText = item.ghiChu || "";
-          let cleanNote = ghiChuText.replace(/"/g, '&quot;');
+          let cleanNote = escapeHtml(ghiChuText);
           let displayNote = cleanNote.replace(/(\(Ghi chú bởi:.*?\))/g, '<br><i style="font-size:10.5px; color:#888;">$1</i>');
           let ghiChuHtml = isEditableNote ? `<input type="text" class="input-note bld-note" placeholder="Nhập ghi chú..." value="${cleanNote}">` : `<span style="font-size:12px;">${displayNote}</span>`;
           
@@ -2429,8 +2474,8 @@ body.dark-mode .dash-header-left img {
           let disabledKpi = (isBLD || role === 'PTGD' || role === 'SUPER_ADMIN') ? '' : 'disabled';
           let disabledTruyThu = (isBLD || role === 'TPMKT' || role === 'SUPER_ADMIN') ? '' : 'disabled';
           
-          let kpiHtml = `<div style="margin-top: 6px;"><label style="font-size: 11px; cursor: pointer; color: #8e44ad; font-weight: bold; display: flex; align-items: center; gap: 4px; line-height: 1;"><input type="checkbox" style="margin:0;" class="cb-kpi-dacbiet" ${kpiChecked} ${disabledKpi} onchange="toggleKpiDacBiet('${item.idPhieu}', this)"> KPI đặc biệt</label></div>`;
-          let truyThuHtml = `<div style="margin-top: 4px;"><label style="font-size: 11px; cursor: pointer; color: #d32f2f; font-weight: bold; display: flex; align-items: center; gap: 4px; line-height: 1;"><input type="checkbox" style="margin:0;" class="cb-truythu" ${truyThuChecked} ${disabledTruyThu} onchange="handleTruyThuClick('${item.idPhieu}', this)"> 🚫 Truy thu gói</label></div>`;
+          let kpiHtml = `<div style="margin-top: 6px;"><label style="font-size: 11px; cursor: pointer; color: #8e44ad; font-weight: bold; display: flex; align-items: center; gap: 4px; line-height: 1;"><input type="checkbox" style="margin:0;" class="cb-kpi-dacbiet" ${kpiChecked} ${disabledKpi} onchange="toggleKpiDacBiet('${jsHtml(item.idPhieu)}', this)"> KPI đặc biệt</label></div>`;
+          let truyThuHtml = `<div style="margin-top: 4px;"><label style="font-size: 11px; cursor: pointer; color: #d32f2f; font-weight: bold; display: flex; align-items: center; gap: 4px; line-height: 1;"><input type="checkbox" style="margin:0;" class="cb-truythu" ${truyThuChecked} ${disabledTruyThu} onchange="handleTruyThuClick('${jsHtml(item.idPhieu)}', this)"> 🚫 Truy thu gói</label></div>`;
           
           let btnHtml = '';
           if (isReadOnlyMode) {
@@ -2442,36 +2487,36 @@ body.dark-mode .dash-header-left img {
               // --- NÚT CẬP NHẬT DÙNG CHUNG ---
               // Nếu tài khoản có quyền sửa Ghi chú HOẶC sửa Tiền -> Luôn hiện nút Cập nhật
               if (isEditableNote || (typeof canEditMoney !== 'undefined' && canEditMoney)) {
-                  btnHtml += `<button class="btn-action btn-draft" style="margin-bottom: 5px; width: 100%; background: #2980b9;" onclick="saveSingleRow(this, '${item.idDong}')">Cập nhật (Lưu)</button><br>`;
+                  btnHtml += `<button class="btn-action btn-draft" style="margin-bottom: 5px; width: 100%; background: #2980b9;" onclick="saveSingleRow(this, '${jsHtml(item.idDong)}')">Cập nhật (Lưu)</button><br>`;
               }
 
               // --- CÁC NÚT PHÊ DUYỆT THEO LUỒNG ---
               if (isBLD || role === 'BLD_GDCN' || role === 'SUPER_ADMIN') {
                   if (item.trangThai === 'REJECTED_BLD' || item.trangThai === 'REJECTED') {
-                      btnHtml += `<button class="btn-action btn-draft" style="width: 100%;" onclick="updateStatusOptimistic('${item.idPhieu}', 'PENDING_BLD', this, 'PENDING_BLD')">Hoàn Tác (Duyệt Lại)</button>`;
+                      btnHtml += `<button class="btn-action btn-draft" style="width: 100%;" onclick="updateStatusOptimistic('${jsHtml(item.idPhieu)}', 'PENDING_BLD', this, 'PENDING_BLD')">Hoàn Tác (Duyệt Lại)</button>`;
                   } else if (item.trangThai === 'PENDING_BLD' || item.trangThai === 'BLD_DRAFTING') {
-                      btnHtml += `<button class="btn-action btn-approve" style="background:#8e44ad; width:100%; margin-bottom: 5px;" onclick="approveSingleBLD(this, '${item.idPhieu}')">Chốt Duyệt Phiếu</button><br>`;
-                      btnHtml += `<button class="btn-action btn-reject" style="width:100%;" onclick="updateStatusOptimistic('${item.idPhieu}', 'REJECTED_BLD', this, 'PENDING_BLD')">Từ Chối Toàn Bộ</button>`;
+                      btnHtml += `<button class="btn-action btn-approve" style="background:#8e44ad; width:100%; margin-bottom: 5px;" onclick="approveSingleBLD(this, '${jsHtml(item.idPhieu)}')">Chốt Duyệt Phiếu</button><br>`;
+                      btnHtml += `<button class="btn-action btn-reject" style="width:100%;" onclick="updateStatusOptimistic('${jsHtml(item.idPhieu)}', 'REJECTED_BLD', this, 'PENDING_BLD')">Từ Chối Toàn Bộ</button>`;
                   } else if (item.trangThai !== 'APPROVED_BY_BLD') {
                       btnHtml += `<span style="font-size:11px; color:#f39c12; font-weight:bold; font-style:italic;">Đang chờ các cấp dưới duyệt...</span>`;
                   }
               } else {
                   let grp = getStatusGroup(item.phieuObj, role);
                   if (role === 'MKT') {
-                      if (item.trangThai === 'APPROVED_BY_BLD') btnHtml += `<button class="btn-action btn-sendmail" style="width:100%;" onclick="sendApprovalMail(this, '${item.idPhieu}')">Gửi File Duyệt</button>`;
+                      if (item.trangThai === 'APPROVED_BY_BLD') btnHtml += `<button class="btn-action btn-sendmail" style="width:100%;" onclick="sendApprovalMail(this, '${jsHtml(item.idPhieu)}')">Gửi File Duyệt</button>`;
                   } else if (role === 'TPMKT') {
                       if (item.trangThai === 'APPROVED_BY_BLD') { 
-                          btnHtml += `<button class="btn-action btn-sendmail" style="width:100%;" onclick="sendApprovalMail(this, '${item.idPhieu}')">Gửi File Duyệt</button>`; 
+                          btnHtml += `<button class="btn-action btn-sendmail" style="width:100%;" onclick="sendApprovalMail(this, '${jsHtml(item.idPhieu)}')">Gửi File Duyệt</button>`; 
                       } else if (grp === 'ACTION') { 
                           let nStatus = WORKFLOW_CONFIG[role].approveTo;
                           let rStatus = WORKFLOW_CONFIG[role].rejectTo;
                           let projectCount = (item.phieuObj.chiTiet || []).length;
                           if (projectCount > 1 && item.nsDuyet !== 0) {
-                              btnHtml += `<button class="btn-action btn-reject" style="background:#e67e22; margin-bottom:5px; width:100%;" onclick="rejectSingleProjectUI('${item.idDong}', this)">Loại bỏ dự án này</button><br>`;
+                              btnHtml += `<button class="btn-action btn-reject" style="background:#e67e22; margin-bottom:5px; width:100%;" onclick="rejectSingleProjectUI('${jsHtml(item.idDong)}', this)">Loại bỏ dự án này</button><br>`;
                           }
-                          btnHtml += `<button class="btn-action btn-approve" style="margin-bottom:5px; width:100%;" onclick="updateStatusOptimistic('${item.idPhieu}', '${nStatus}', this, '${nStatus}')">Duyệt Lên BLĐ</button><br><button class="btn-action btn-reject" style="width:100%;" onclick="updateStatusOptimistic('${item.idPhieu}', '${rStatus}', this, '${rStatus}')">Từ Chối Toàn Bộ Đơn</button>`; 
+                          btnHtml += `<button class="btn-action btn-approve" style="margin-bottom:5px; width:100%;" onclick="updateStatusOptimistic('${jsHtml(item.idPhieu)}', '${jsHtml(nStatus)}', this, '${jsHtml(nStatus)}')">Duyệt Lên BLĐ</button><br><button class="btn-action btn-reject" style="width:100%;" onclick="updateStatusOptimistic('${jsHtml(item.idPhieu)}', '${jsHtml(rStatus)}', this, '${jsHtml(rStatus)}')">Từ Chối Toàn Bộ Đơn</button>`; 
                       } else if (grp === 'REJECTED_MINE') { 
-                          btnHtml += `<button class="btn-action btn-draft" style="width:100%;" onclick="updateStatusOptimistic('${item.idPhieu}', 'PENDING_TPMKT', this, 'PENDING_TPMKT')">Hoàn Tác (Duyệt Lại)</button>`; 
+                          btnHtml += `<button class="btn-action btn-draft" style="width:100%;" onclick="updateStatusOptimistic('${jsHtml(item.idPhieu)}', 'PENDING_TPMKT', this, 'PENDING_TPMKT')">Hoàn Tác (Duyệt Lại)</button>`; 
                       }
                   } else {
                       if (grp === 'ACTION') { 
@@ -2479,26 +2524,26 @@ body.dark-mode .dash-header-left img {
                           let rStatus = WORKFLOW_CONFIG[role] ? WORKFLOW_CONFIG[role].rejectTo : `REJECTED_${role}`;
                           let projectCount = (item.phieuObj.chiTiet || []).length;
                           if (projectCount > 1 && item.nsDuyet !== 0) {
-                              btnHtml += `<button class="btn-action btn-reject" style="background:#e67e22; margin-bottom:5px; width:100%;" onclick="rejectSingleProjectUI('${item.idDong}', this)">Loại bỏ dự án này</button><br>`;
+                              btnHtml += `<button class="btn-action btn-reject" style="background:#e67e22; margin-bottom:5px; width:100%;" onclick="rejectSingleProjectUI('${jsHtml(item.idDong)}', this)">Loại bỏ dự án này</button><br>`;
                           }
-                          btnHtml += `<button class="btn-action btn-approve" style="margin-bottom:5px; width:100%;" onclick="updateStatusOptimistic('${item.idPhieu}', '${nStatus}', this, '${nStatus}')">Duyệt Đơn Này</button><br><button class="btn-action btn-reject" style="width:100%;" onclick="updateStatusOptimistic('${item.idPhieu}', '${rStatus}', this, '${item.trangThai}')">Từ Chối Cả Đơn</button>`; 
+                          btnHtml += `<button class="btn-action btn-approve" style="margin-bottom:5px; width:100%;" onclick="updateStatusOptimistic('${jsHtml(item.idPhieu)}', '${jsHtml(nStatus)}', this, '${jsHtml(nStatus)}')">Duyệt Đơn Này</button><br><button class="btn-action btn-reject" style="width:100%;" onclick="updateStatusOptimistic('${jsHtml(item.idPhieu)}', '${jsHtml(rStatus)}', this, '${jsHtml(item.trangThai)}')">Từ Chối Cả Đơn</button>`; 
                       } else if (grp === 'REJECTED_MINE') { 
                           let origStatus = 'PENDING_TPKD';
                           if(item.trangThai === 'REJECTED_TPKD') origStatus = 'PENDING_TPKD'; else if(item.trangThai === 'REJECTED_GDKD') origStatus = 'PENDING_GDKD'; else if(item.trangThai === 'REJECTED_PTGD') origStatus = 'PENDING_PTGD'; else if(item.trangThai === 'REJECTED_GDCN') origStatus = 'PENDING_PTGD'; 
-                          btnHtml += `<button class="btn-action btn-draft" style="width:100%;" onclick="updateStatusOptimistic('${item.idPhieu}', '${origStatus}', this, '${origStatus}')">Hoàn Tác (Duyệt Lại)</button>`; 
+                          btnHtml += `<button class="btn-action btn-draft" style="width:100%;" onclick="updateStatusOptimistic('${jsHtml(item.idPhieu)}', '${jsHtml(origStatus)}', this, '${jsHtml(origStatus)}')">Hoàn Tác (Duyệt Lại)</button>`; 
                       }
                   }
               }
           }
 
           let statusText = '';
-          if (item.trangThai === 'APPROVED_BY_BLD') { statusText = `<span style="color:var(--success-green); font-weight:700;" id="status_${item.idPhieu}">ĐÃ DUYỆT</span>`; }
+          if (item.trangThai === 'APPROVED_BY_BLD') { statusText = `<span style="color:var(--success-green); font-weight:700;" id="status_${escapeHtml(item.idPhieu)}">ĐÃ DUYỆT</span>`; }
           else if (item.trangThai.startsWith('REJECTED')) {
-              let byStr = item.trangThai.split('_')[1]; let byRole = byStr ? `<br><span style="font-size:10px;">(Bởi ${byStr})</span>` : '';
-              statusText = `<span style="color:var(--danger); font-weight:700; line-height: 1.2;" id="status_${item.idPhieu}">TỪ CHỐI${byRole}</span>`;
+              let byStr = item.trangThai.split('_')[1]; let byRole = byStr ? `<br><span style="font-size:10px;">(Bởi ${escapeHtml(byStr)})</span>` : '';
+              statusText = `<span style="color:var(--danger); font-weight:700; line-height: 1.2;" id="status_${escapeHtml(item.idPhieu)}">TỪ CHỐI${byRole}</span>`;
           } else {
               let pStr = item.trangThai.replace('PENDING_', 'CHỜ ');
-              statusText = `<span style="color:var(--warning); font-weight:700;" id="status_${item.idPhieu}">${pStr}</span>`;
+              statusText = `<span style="color:var(--warning); font-weight:700;" id="status_${escapeHtml(item.idPhieu)}">${escapeHtml(pStr)}</span>`;
           }
 
           let dxDisplay = isTruyThu ? `<s style="opacity:0.6;">${formatNumber(item.nsDeXuat)}</s>` : formatNumber(item.nsDeXuat);
@@ -2513,32 +2558,32 @@ body.dark-mode .dash-header-left img {
           let dupClass = isDuplicate ? ' row-duplicate' : ''; 
           let isGoiTong = tenNhomRaw.includes('[GÓI TỔNG]');
           
-          let tenNhomHtml = isGoiTong ? `<span style="color:#d32f2f; font-weight:900; font-size:13px; text-transform: uppercase;">${tenNhomRaw}</span>` : `<span style="color:var(--primary-blue); font-weight:bold;">Nhóm: ${tenNhomRaw}</span>`;
+          let tenNhomHtml = isGoiTong ? `<span style="color:#d32f2f; font-weight:900; font-size:13px; text-transform: uppercase;">${escapeHtml(tenNhomRaw)}</span>` : `<span style="color:var(--primary-blue); font-weight:bold;">Nhóm: ${escapeHtml(tenNhomRaw)}</span>`;
           
           if (isDuplicate) { tenNhomHtml += `<br><span style="display:inline-block; margin-top:4px; color:#d32f2f; font-size:10.5px; font-weight:bold; background:#fff; padding:2px 8px; border-radius:12px; border:1px solid #d32f2f;">⚠️ TRÙNG LẶP</span>`; }
 
           let tvDisplay = isGoiTong ? `<div style="margin-top:8px; padding: 10px; background: #fef5f5; border-left: 3px solid #d32f2f; border-radius: 4px; font-size: 12px; color: #333; line-height: 1.8; box-shadow: inset 0 0 5px rgba(0,0,0,0.02);">${item.thanhVien}</div>` : `<div style="margin-top:4px;">${item.thanhVien}</div>`;
 
-          let safeSearchData = (typeof searchData !== 'undefined' ? searchData : '').replace(/["']/g, '');
+          let safeSearchData = escapeHtml(typeof searchData !== 'undefined' ? searchData : '');
 
           let ctData = (item.phieuObj.chiTiet || []).find(c => c.idDong === item.idDong);
           let startDate = ctData && ctData.start ? ctData.start : '...';
           let endDate = ctData && (ctData.end || ctData.ketThuc) ? (ctData.end || ctData.ketThuc) : '...';
-          let timeString = `<span style="font-weight:700; color:#333; font-size:12px; white-space:nowrap;">${startDate} - ${endDate}</span>`;
+          let timeString = `<span style="font-weight:700; color:#333; font-size:12px; white-space:nowrap;">${escapeHtml(startDate)} - ${escapeHtml(endDate)}</span>`;
 
           // Tự động làm mờ nếu dự án đã bị loại bỏ ở các cấp trước đó
           let rowStyle = (isProjectRejected && !item.trangThai.startsWith('REJECTED')) ? 'opacity: 0.6; background-color: #ffebee;' : '';
           
-          let rowHTML = `<tr data-id-dong="${item.idDong}" data-id-phieu="${item.idPhieu}" data-nsduyet="${item.nsDuyet}" data-search="${safeSearchData}" class="${rowClass}${dupClass}" style="${rowStyle}"><td><div style="display:flex; flex-direction:column; align-items:center; gap:6px;"><button class="btn-view" onclick="viewDetail('${item.idPhieu}', 'proposal')">👁️</button><input type="checkbox" class="cb-print-proposal cb-print-item" data-khoi="${kId}" data-phong="${pId}" data-duan="${dId}" value="${item.idPhieu}" title="Tích chọn để in" style="cursor:pointer; width:16px; height:16px;"></div></td>`;
+          let rowHTML = `<tr data-id-dong="${escapeHtml(item.idDong)}" data-id-phieu="${escapeHtml(item.idPhieu)}" data-nsduyet="${item.nsDuyet}" data-search="${safeSearchData}" class="${rowClass}${dupClass}" style="${rowStyle}"><td><div style="display:flex; flex-direction:column; align-items:center; gap:6px;"><button class="btn-view" onclick="viewDetail('${jsHtml(item.idPhieu)}', 'proposal')">👁️</button><input type="checkbox" class="cb-print-proposal cb-print-item" data-khoi="${escapeHtml(kId)}" data-phong="${escapeHtml(pId)}" data-duan="${escapeHtml(dId)}" value="${escapeHtml(item.idPhieu)}" title="Tích chọn để in" style="cursor:pointer; width:16px; height:16px;"></div></td>`;
           if (isKD) { let checkedState = item.phieuObj.isNewSale ? 'checked' : ''; rowHTML += `<td><input type="checkbox" class="cb-newsale" style="width:16px; height:16px; cursor:pointer;" title="Nhóm sale mới" ${checkedState} ${isReadOnlyMode?'disabled':''}></td>`; }
           
-          rowHTML += `<td><span style="background:var(--input-bg); padding:4px 10px; border-radius:20px; font-weight:700;">${item.idPhieu}</span></td><td><span style="font-weight:700; color:var(--primary-blue);">${item.phong}</span><br><span style="font-size:11px; color:#666;">Khối ${item.khoi}</span></td><td style="text-align:left; font-size:12px; line-height:1.5;">${tenNhomHtml}${kpiHtml}${truyThuHtml}${tvDisplay}</td><td style="text-align:center;">${timeString}</td><td>${statusText}</td><td>${dxDisplay}</td>`;
+          rowHTML += `<td><span style="background:var(--input-bg); padding:4px 10px; border-radius:20px; font-weight:700;">${escapeHtml(item.idPhieu)}</span></td><td><span style="font-weight:700; color:var(--primary-blue);">${escapeHtml(item.phong)}</span><br><span style="font-size:11px; color:#666;">Khối ${escapeHtml(item.khoi)}</span></td><td style="text-align:left; font-size:12px; line-height:1.5;">${tenNhomHtml}${kpiHtml}${truyThuHtml}${tvDisplay}</td><td style="text-align:center;">${timeString}</td><td>${statusText}</td><td>${dxDisplay}</td>`;
 
           if (isPTGD) { 
               // Đã bọc thẻ span có class adv-realtime để update realtime
               let advDisplay = isTruyThu 
                   ? `<s style="opacity:0.6;">${formatNumber(advAmt)}</s><br><span style="font-size:10px; color:#d32f2f; font-weight:800;">(Truy thu tạm ứng)</span>` 
-                  : `<span class="adv-realtime-${item.idPhieu}">${formatNumber(advAmt)}</span>`;
+                  : `<span class="adv-realtime-${escapeHtml(item.idPhieu)}" data-adv-project="${escapeHtml(item.idDong)}">${formatNumber(advAmt)}</span>`;
               
               rowHTML += `<td style="color:var(--primary-blue); font-weight:bold;">${item.phieuObj.advPercent || 0}%</td><td style="color:var(--danger); font-weight:bold;">${advDisplay}</td><td style="width:250px;">${ghiChuHtml}</td>`; 
           } else if (isBLD || isMKT) { 
@@ -2553,7 +2598,7 @@ body.dark-mode .dash-header-left img {
         if (itemsArray.length > 0) {
             let txtList = isReadOnlyMode ? "TỔNG CỘNG LƯU TRỮ" : "TỔNG CỘNG BẢNG DUYỆT CHÍNH";
             html += `<tr class="total-row" style="background:#333; color:white; font-weight:bold; font-size: 16px;"><td colspan="${colBefore}" style="text-align:right; padding-right: 20px;">${txtList}</td><td style="color:#f39c12;">${formatNumber(localGrandDx)}</td>`;
-            if (isPTGD) { html += `<td></td><td style="color:#2ecc71;">${formatNumber(localGrandAdv)}</td><td></td><td></td>`; } 
+            if (isPTGD) { html += `<td></td><td style="color:#2ecc71;" data-adv-group="total">${formatNumber(localGrandAdv)}</td><td></td><td></td>`; } 
             else if (isBLD || isMKT) { 
                 if (isReadOnlyMode) { html += `<td style="color:#2ecc71;">${formatNumber(localGrandDy)}</td><td colspan="2"></td>`; } 
                 else { html += `<td class="sum_duyet_grand" style="color:#2ecc71;">${formatNumber(localGrandDy)}</td><td colspan="2"></td>`; }
@@ -2592,14 +2637,14 @@ body.dark-mode .dash-header-left img {
 
           archiveHtml += `
           <div style="margin-top: 20px;">
-              <button class="btn-action" style="width: 100%; background: #34495e; color: #fff; padding: 12px 20px; text-align: left; font-size: 15px; font-weight: bold; border-radius: 8px; display: flex; justify-content: space-between; align-items: center;" onclick="let d = document.getElementById('arch_${safeKey}'); d.style.display = d.style.display === 'none' ? 'block' : 'none';">
-                  <span>📁 LƯU TRỮ ĐỀ XUẤT - THÁNG ${mKey}</span>
+              <button class="btn-action" style="width: 100%; background: #34495e; color: #fff; padding: 12px 20px; text-align: left; font-size: 15px; font-weight: bold; border-radius: 8px; display: flex; justify-content: space-between; align-items: center;" onclick="let d = document.getElementById('arch_${escapeHtml(safeKey)}'); d.style.display = d.style.display === 'none' ? 'block' : 'none';">
+                  <span>📁 LƯU TRỮ ĐỀ XUẤT - THÁNG ${escapeHtml(mKey)}</span>
                   <div style="display:flex; gap: 20px; align-items:center;">
                       <span style="color: #f1c40f;">Tổng ngân sách: ${formatNumber(tongDx)}</span>
                       <span>▼ Hiện / Ẩn</span>
                   </div>
               </button>
-              <div id="arch_${safeKey}" style="display: none; padding-top: 15px; background: #fff; border: 1px solid #ddd; border-top: none; padding: 15px; border-radius: 0 0 8px 8px;">
+              <div id="arch_${escapeHtml(safeKey)}" style="display: none; padding-top: 15px; background: #fff; border: 1px solid #ddd; border-top: none; padding: 15px; border-radius: 0 0 8px 8px;">
                   <div class="table-container" style="margin-bottom:0;">
                       <table>
                           <thead><tr>${thHtml}</tr></thead>
@@ -2665,23 +2710,23 @@ body.dark-mode .dash-header-left img {
 
         let payload = { idPhieu: idPhieu, newStatus: newStatus, advPercent: advPercent };
         callAPI("updateStatusTU", { data: JSON.stringify(payload) }, function(res) { 
-          if(!res || !res.success) console.error("Lỗi đồng bộ Tạm Ứng!"); 
+          if(!res || !res.success) { alert(res?.message || "Lỗi đồng bộ. Vui lòng kiểm tra lại."); simulateRole(currentViewRole); } 
         });
       } catch(e) { alert("Lỗi cục bộ: " + e.message); }
     }
 
     function saveAdvPercent(idPhieu, btn) {
       try {
-        let row = btn.closest('tr'); let percentInput = row.querySelector('.adv-percent-input'); let advPercent = parseFloat(percentInput.value) || 0;
+        let row = btn.closest('tr'); let percentInput = row.querySelector('.adv-percent-input'); if(!percentInput||percentInput.value.trim()===''||!percentInput.checkValidity()){alert('Tỷ lệ tạm ứng phải từ 0 đến 100.');return;} let advPercent = Number(percentInput.value);
         btn.innerText = 'Đang lưu...'; btn.disabled = true; 
         let targetPhieu = globalData.find(p => p.idPhieu === idPhieu); if (targetPhieu) targetPhieu.advPercent = advPercent;
         
         callAPI("updateStatusTU", { data: JSON.stringify({ idPhieu: idPhieu, advPercent: advPercent, newStatus: targetPhieu.trangThaiTU }) }, function(res) { 
             btn.innerText = 'Cập nhật %'; btn.disabled = false; 
-            if(!res || !res.success) alert("Lỗi đồng bộ Tạm Ứng!"); 
+            if(!res || !res.success) {alert(res?.message||"Lỗi đồng bộ Tạm Ứng!");simulateRole(currentViewRole);} 
             else { renderAdvanceTableByRole(currentViewRole); if (typeof applyGlobalSearch === 'function') { applyGlobalSearch(); } }
         });
-      } catch (e) { alert("Lỗi: " + e.message); }
+      } catch(e) { alert("Lỗi: " + e.message); }
     }
 
     function bulkApproveAdvances() {
@@ -2690,7 +2735,7 @@ body.dark-mode .dash-header-left img {
         else if (currentViewRole === 'BLD' || currentViewRole === 'SUPER_ADMIN') { targetStatus = 'PENDING_BLD_TU'; newStatus = 'APPROVED_TU'; }
         else { return; }
 
-        let pendingItems = globalData.filter(p => p.trangThaiTU === targetStatus);
+        let pendingItems = globalData.filter(p => p.trangThaiTU === targetStatus && ['PENDING_MKT','PENDING_TPMKT','PENDING_BLD','BLD_DRAFTING','APPROVED_BY_BLD'].includes(p.trangThai));
         if (pendingItems.length === 0) { alert("Không có đơn tạm ứng nào đang chờ bạn duyệt!"); return; }
         if(!confirm(`Bạn có chắc chắn muốn duyệt ĐỒNG LOẠT ${pendingItems.length} đơn tạm ứng?`)) return;
 
@@ -2708,6 +2753,7 @@ body.dark-mode .dash-header-left img {
             phieu.trangThaiTU = newStatus;
             
             callAPI("updateStatusTU", { data: JSON.stringify({ idPhieu: phieu.idPhieu, newStatus: newStatus, advPercent: phieu.advPercent }) }, function(res) {
+                if(!res||!res.success){showLoading(false);alert('Đã duyệt '+currentIndex+' đơn; dừng: '+(res?.message||'Lỗi mạng'));simulateRole(currentViewRole);return;}
                 currentIndex++;
                 document.getElementById('loadingSubtext').innerText = `Đã duyệt ${currentIndex} / ${pendingItems.length} ...`;
                 setTimeout(processNext, 100); 
@@ -2723,7 +2769,7 @@ body.dark-mode .dash-header-left img {
 
       let today = new Date();
       let activeDate = new Date(today);
-      if (today.getDate() > 23) activeDate.setMonth(activeDate.getMonth() + 1);
+      if (today.getDate() > 23) { activeDate.setDate(1); activeDate.setMonth(activeDate.getMonth() + 1); }
       let activeMonthNum = activeDate.getMonth() + 1;
       let activeYearNum = activeDate.getFullYear();
 
@@ -2736,7 +2782,7 @@ body.dark-mode .dash-header-left img {
         let isViewable = false;
         if(role === 'MKT' || role === 'SUPER_ADMIN') isViewable = true;
         if(role === 'TPMKT' && ['PENDING_MKT_TU', 'PENDING_BLD_TU', 'APPROVED_TU', 'REJECTED_TU'].includes(phieu.trangThaiTU)) isViewable = true;
-        if(role === 'BLD' && ['PENDING_BLD_TU', 'APPROVED_TU', 'REJECTED_TU'].includes(phieu.trangThaiTU)) isViewable = true;
+        if((role === 'BLD' || role === 'BLD_GDCN') && ['PENDING_BLD_TU', 'APPROVED_TU', 'REJECTED_TU'].includes(phieu.trangThaiTU)) isViewable = true;
         if(!isViewable) return;
 
         let monthKey = "";
@@ -2780,7 +2826,7 @@ body.dark-mode .dash-header-left img {
         if (isTruyThu) rowClass = 'row-truythu';
 
         let percentHtml = `${phieu.advPercent || 0}%`;
-        if (role === 'TPMKT' || role === 'BLD' || role === 'SUPER_ADMIN') { percentHtml = `<input type="number" min="0" max="100" class="input-budget adv-percent-input" value="${phieu.advPercent || 0}" oninput="recalcAdvanceRow(this, ${totalDuyet_orig})" style="width: 50px; padding: 4px; font-size: 13px; text-align: center;"> %`; }
+        if (role === 'TPMKT' || role === 'BLD' || role === 'SUPER_ADMIN' || role === 'BLD_GDCN') { percentHtml = `<input type="number" min="0" max="100" class="input-budget adv-percent-input" value="${phieu.advPercent || 0}" oninput="recalcAdvanceRow(this, ${totalDuyet_orig})" style="width: 50px; padding: 4px; font-size: 13px; text-align: center;"> %`; }
 
         let bdgDisplay = isTruyThu ? `<s style="opacity:0.6;">${formatNumber(totalDuyet_orig)}</s>` : formatNumber(totalDuyet);
         let advDisplay = isTruyThu ? `<s style="opacity:0.6;">${formatNumber(origAdvAmt)}</s><br><span style="font-size:10px; color:#d32f2f; font-weight:800;">(Truy thu tạm ứng đã chi)</span>` : formatNumber(advAmount);
@@ -2790,7 +2836,7 @@ body.dark-mode .dash-header-left img {
         let tenNhomRaw = String(phieu.tenNhom || "");
         let isGoiTong = tenNhomRaw.includes('[GÓI TỔNG]');
         
-        let tenNhomHtml = isGoiTong ? `<span style="color:#d32f2f; font-weight:900; font-size:13px; text-transform: uppercase;">${tenNhomRaw}</span>` : `<span style="color:var(--primary-blue); font-weight:bold;">Nhóm: ${tenNhomRaw}</span>`;
+        let tenNhomHtml = isGoiTong ? `<span style="color:#d32f2f; font-weight:900; font-size:13px; text-transform: uppercase;">${escapeHtml(tenNhomRaw)}</span>` : `<span style="color:var(--primary-blue); font-weight:bold;">Nhóm: ${escapeHtml(tenNhomRaw)}</span>`;
         let tvDisplay = "";
         if (isGoiTong) {
             let formattedGtTv = "";
@@ -2801,27 +2847,27 @@ body.dark-mode .dash-header-left img {
                 if (match) {
                     let groupName = match[1].trim(); let members = match[2].split(','); 
                     let marginTop = index === 0 ? "0px" : "12px"; 
-                    formattedGtTv += `<div style="font-weight: 700; color: #0b1f8c; margin-top: ${marginTop}; margin-bottom: 4px; font-size: 13px;">${groupName}</div>`;
-                    members.forEach(member => { if (member.trim()) formattedGtTv += `<div style="padding-left: 15px; color: #333; margin-bottom: 2px;">• ${member.trim()}</div>`; });
+                    formattedGtTv += `<div style="font-weight: 700; color: #0b1f8c; margin-top: ${marginTop}; margin-bottom: 4px; font-size: 13px;">${escapeHtml(groupName)}</div>`;
+                    members.forEach(member => { if (member.trim()) formattedGtTv += `<div style="padding-left: 15px; color: #333; margin-bottom: 2px;">• ${escapeHtml(member.trim())}</div>`; });
                 } else {
-                    formattedGtTv += `<div style="margin-top: 8px;">${groupText}</div>`;
+                    formattedGtTv += `<div style="margin-top: 8px;">${escapeHtml(groupText)}</div>`;
                 }
             });
             tvDisplay = `<div style="padding: 10px 12px 12px 12px; background: #fef5f5; border-left: 3px solid #d32f2f; border-radius: 4px; font-size: 12px; line-height: 1.6; box-shadow: inset 0 0 5px rgba(0,0,0,0.02);">${formattedGtTv}</div>`;
         } else {
-            tvDisplay = rawTv.split(',').join('<br>');
+            tvDisplay = rawTv.split(',').map(escapeHtml).join('<br>');
         }
 
-        let rowHTML = `<tr class="${rowClass}"><td><div style="display:flex; flex-direction:column; align-items:center; gap:6px;"><button class="btn-view" onclick="viewDetail('${phieu.idPhieu}', 'advance')">👁️</button><input type="checkbox" class="cb-print-advance" value="${phieu.idPhieu}" title="Tích chọn để in" style="cursor:pointer; width:16px; height:16px;"></div></td><td><span style="background:var(--input-bg); padding:4px 10px; border-radius:20px; font-weight:700;">${phieu.idPhieu}</span></td><td><span style="font-weight:700; color:var(--primary-blue);">${phong}</span><br><span style="font-size:11px; color:#666;">Khối ${khoi}</span></td><td style="text-align:left; font-size:12px; line-height:1.4;">${tenNhomHtml}<br>${subNote}${tvDisplay}</td><td style="color:#0b1f8c; font-weight:800; font-size:12px;">${prjNames.join(', ')}</td><td>${bdgDisplay}</td><td style="color:var(--danger); font-weight:bold; white-space:nowrap;">${percentHtml}</td><td class="td-adv-amount" style="color:var(--danger); font-weight:bold;">${advDisplay}</td><td class="td-status-tu"><span style="color:var(--warning); font-weight:700;">${phieu.trangThaiTU}</span></td><td class="td-actions-tu">`;
+        let rowHTML = `<tr class="${rowClass}"><td><div style="display:flex; flex-direction:column; align-items:center; gap:6px;"><button class="btn-view" onclick="viewDetail('${jsHtml(phieu.idPhieu)}', 'advance')">👁️</button><input type="checkbox" class="cb-print-advance" value="${escapeHtml(phieu.idPhieu)}" title="Tích chọn để in" style="cursor:pointer; width:16px; height:16px;"></div></td><td><span style="background:var(--input-bg); padding:4px 10px; border-radius:20px; font-weight:700;">${escapeHtml(phieu.idPhieu)}</span></td><td><span style="font-weight:700; color:var(--primary-blue);">${escapeHtml(phong)}</span><br><span style="font-size:11px; color:#666;">Khối ${escapeHtml(khoi)}</span></td><td style="text-align:left; font-size:12px; line-height:1.4;">${tenNhomHtml}<br>${subNote}${tvDisplay}</td><td style="color:#0b1f8c; font-weight:800; font-size:12px;">${escapeHtml(prjNames.join(', '))}</td><td>${bdgDisplay}</td><td style="color:var(--danger); font-weight:bold; white-space:nowrap;">${percentHtml}</td><td class="td-adv-amount" style="color:var(--danger); font-weight:bold;">${advDisplay}</td><td class="td-status-tu"><span style="color:var(--warning); font-weight:700;">${escapeHtml(phieu.trangThaiTU)}</span></td><td class="td-actions-tu">`;
 
         if(role === 'TPMKT') {
-           if(phieu.trangThaiTU === 'PENDING_MKT_TU') { rowHTML += `<button class="btn-action btn-approve" onclick="updateStatusTUOptimistic('${phieu.idPhieu}', 'PENDING_BLD_TU', this)">Duyệt Lên BLĐ</button><button class="btn-action btn-reject" onclick="updateStatusTUOptimistic('${phieu.idPhieu}', 'REJECTED_TU', this)">Từ Chối</button>`; } 
-           else if (phieu.trangThaiTU === 'REJECTED_TU') { rowHTML += `<button class="btn-action btn-draft" onclick="updateStatusTUOptimistic('${phieu.idPhieu}', 'PENDING_BLD_TU', this)">Phê Duyệt Lại</button>`; } 
-           else { rowHTML += `<button class="btn-action btn-draft" onclick="saveAdvPercent('${phieu.idPhieu}', this)">Cập nhật %</button>`; }
+           if(phieu.trangThaiTU === 'PENDING_MKT_TU') { rowHTML += `<button class="btn-action btn-approve" onclick="updateStatusTUOptimistic('${jsHtml(phieu.idPhieu)}', 'PENDING_BLD_TU', this)">Duyệt Lên BLĐ</button><button class="btn-action btn-reject" onclick="updateStatusTUOptimistic('${jsHtml(phieu.idPhieu)}', 'REJECTED_TU', this)">Từ Chối</button>`; } 
+           else if (phieu.trangThaiTU === 'REJECTED_TU') { rowHTML += `<button class="btn-action btn-draft" onclick="updateStatusTUOptimistic('${jsHtml(phieu.idPhieu)}', 'PENDING_BLD_TU', this)">Phê Duyệt Lại</button>`; } 
+           else { rowHTML += `<button class="btn-action btn-draft" onclick="saveAdvPercent('${jsHtml(phieu.idPhieu)}', this)">Cập nhật %</button>`; }
         } else if(role === 'BLD' || role === 'SUPER_ADMIN' || role === 'BLD_GDCN') {
-            if(phieu.trangThaiTU === 'PENDING_BLD_TU') { rowHTML += `<button class="btn-action btn-approve" onclick="updateStatusTUOptimistic('${phieu.idPhieu}', 'APPROVED_TU', this)">Phê Duyệt</button><button class="btn-action btn-reject" onclick="updateStatusTUOptimistic('${phieu.idPhieu}', 'REJECTED_TU', this)">Từ Chối</button>`; } 
-            else if (phieu.trangThaiTU === 'REJECTED_TU') { rowHTML += `<button class="btn-action btn-draft" onclick="updateStatusTUOptimistic('${phieu.idPhieu}', 'APPROVED_TU', this)">Phê Duyệt Lại</button>`; } 
-            else { rowHTML += `<button class="btn-action btn-draft" onclick="saveAdvPercent('${phieu.idPhieu}', this)">Cập nhật %</button>`; }
+            if(phieu.trangThaiTU === 'PENDING_BLD_TU') { rowHTML += `<button class="btn-action btn-approve" onclick="updateStatusTUOptimistic('${jsHtml(phieu.idPhieu)}', 'APPROVED_TU', this)">Phê Duyệt</button><button class="btn-action btn-reject" onclick="updateStatusTUOptimistic('${jsHtml(phieu.idPhieu)}', 'REJECTED_TU', this)">Từ Chối</button>`; } 
+            else if (phieu.trangThaiTU === 'REJECTED_TU') { rowHTML += `<button class="btn-action btn-draft" onclick="updateStatusTUOptimistic('${jsHtml(phieu.idPhieu)}', 'APPROVED_TU', this)">Phê Duyệt Lại</button>`; } 
+            else { rowHTML += `<button class="btn-action btn-draft" onclick="saveAdvPercent('${jsHtml(phieu.idPhieu)}', this)">Cập nhật %</button>`; }
         }
         rowHTML += `</td></tr>`;
         
@@ -2841,10 +2887,10 @@ body.dark-mode .dash-header-left img {
           let safeKey = mKey.replace('/', '_');
           archAdvHtml += `
           <div style="margin-top: 20px;">
-              <button class="btn-action" style="width: 100%; background: #34495e; color: #fff; padding: 12px 20px; text-align: left; font-size: 15px; font-weight: bold; border-radius: 8px; display: flex; justify-content: space-between;" onclick="let d = document.getElementById('arch_adv_${safeKey}'); d.style.display = d.style.display === 'none' ? 'block' : 'none';">
-                  <span>📁 LƯU TRỮ TẠM ỨNG - THÁNG ${mKey}</span><span>▼ Hiện / Ẩn</span>
+              <button class="btn-action" style="width: 100%; background: #34495e; color: #fff; padding: 12px 20px; text-align: left; font-size: 15px; font-weight: bold; border-radius: 8px; display: flex; justify-content: space-between;" onclick="let d = document.getElementById('arch_adv_${escapeHtml(safeKey)}'); d.style.display = d.style.display === 'none' ? 'block' : 'none';">
+                  <span>📁 LƯU TRỮ TẠM ỨNG - THÁNG ${escapeHtml(mKey)}</span><span>▼ Hiện / Ẩn</span>
               </button>
-              <div id="arch_adv_${safeKey}" style="display: none; padding-top: 15px; background: #fff; border: 1px solid #ddd; border-top: none; padding: 15px; border-radius: 0 0 8px 8px;">
+              <div id="arch_adv_${escapeHtml(safeKey)}" style="display: none; padding-top: 15px; background: #fff; border: 1px solid #ddd; border-top: none; padding: 15px; border-radius: 0 0 8px 8px;">
                   <div class="table-container" style="margin-bottom:0;">
                       <table>
                           <thead><tr><th width="4%"></th><th>Mã Phiếu</th><th>Phòng / Khối</th><th>Thành Viên</th><th>Dự án Tạm ứng</th><th>Ngân Sách (Được Duyệt)</th><th>Tỷ lệ xin T.Ư</th><th>Số tiền T.Ư lần 1</th><th>Trạng Thái Tạm Ứng</th><th class="td-actions">Hành Động</th></tr></thead>
@@ -2863,13 +2909,13 @@ body.dark-mode .dash-header-left img {
       try {
         if(!confirm("Xác nhận chốt phê duyệt Đề xuất cho đơn " + idPhieu + "?")) return;
         showLoading(true, "ĐANG LƯU...", "Hệ thống đang duyệt đơn này...");
-        const itemsData = []; 
-        let signature = `(Ghi chú bởi: ${loggedInUser.name})`;
-        document.querySelectorAll(`tr[data-id-phieu="${idPhieu}"] .bld-budget`).forEach(input => { 
-            let noteEl = input.closest('tr').querySelector('.bld-note'); 
-            let note = noteEl ? noteEl.value.trim() : "";
-            if (note !== "" && !note.includes(signature)) { note = note + " " + signature; if(noteEl) noteEl.value = note; }
-            itemsData.push({ idDong: input.getAttribute('data-id-dong'), nganSachDuyet: parseNumber(input.value), ghiChuBLD: note }); 
+        const phieu=globalData.find(p=>p.idPhieu===idPhieu);if(!phieu)throw Error('Không tìm thấy phiếu.');
+        const signature=`(Ghi chú bởi: ${loggedInUser.name})`;
+        const itemsData=(phieu.chiTiet||[]).map(ct=>{
+          const tr=Array.from(document.querySelectorAll('tr[data-id-dong]')).find(row=>row.dataset.idDong===ct.idDong);
+          const input=tr?.querySelector('.bld-budget'),noteEl=tr?.querySelector('.bld-note');
+          let note=noteEl?noteEl.value.trim():String(ct.ghiChuBLD||'');if(note&&noteEl&&!note.includes(signature))note+=' '+signature;
+          return {idDong:ct.idDong,nganSachDuyet:input?parseNumber(input.value):Number(ct.nganSachDuyet||0),ghiChuBLD:note};
         });
         callAPI("bldApprove", { data: JSON.stringify({ isFinalApprove: true, targetIdPhieu: idPhieu, items: itemsData }) }, function(res) { 
             showLoading(false); 
@@ -2897,41 +2943,28 @@ body.dark-mode .dash-header-left img {
     }
 
     function submitBldApproval(isFinal) {
-      try {
-        if(isFinal && !confirm("Xác nhận chốt số? Hệ thống sẽ duyệt TẤT CẢ các đơn đang hiển thị.")) return; 
-        const itemsData = []; let signature = `(Ghi chú bởi: ${loggedInUser.name})`;
-        
-        document.querySelectorAll('.bld-budget').forEach(input => { 
-            let noteEl = input.closest('tr').querySelector('.bld-note'); 
-            let note = noteEl ? noteEl.value.trim() : "";
-            if (note !== "" && !note.includes(signature)) { note = note + " " + signature; if(noteEl) noteEl.value = note; }
-            itemsData.push({ idDong: input.getAttribute('data-id-dong'), nganSachDuyet: parseNumber(input.value), ghiChuBLD: note }); 
+      const rows=Array.from(document.querySelectorAll('.bld-budget')).filter(input=>input.closest('tr').style.display!=='none'&&input.offsetParent!==null);
+      const ids=[...new Set(rows.map(input=>input.closest('tr').dataset.idPhieu))].filter(id=>{const p=globalData.find(p=>p.idPhieu===id);return p&&(!isFinal||['PENDING_BLD','BLD_DRAFTING'].includes(p.trangThai));});
+      if(!ids.length){alert('Không có phiếu phù hợp đang hiển thị.');return;}
+      if(isFinal&&!confirm('Chốt duyệt '+ids.length+' phiếu đang hiển thị? Tất cả dự án của từng phiếu sẽ được lưu.'))return;
+      const signature=`(Ghi chú bởi: ${loggedInUser.name})`;
+      let done=0;showLoading(true,'ĐANG ĐỒNG BỘ...','0 / '+ids.length+' phiếu');
+      function next(){
+        if(done===ids.length){showLoading(false);alert('Đã lưu '+done+' phiếu.');simulateRole(currentViewRole);return;}
+        const id=ids[done],p=globalData.find(p=>p.idPhieu===id);
+        const items=(p.chiTiet||[]).map(ct=>{
+          const input=Array.from(document.querySelectorAll('.bld-budget')).find(el=>el.dataset.idDong===ct.idDong);
+          const noteEl=input?.closest('tr').querySelector('.bld-note');let note=noteEl?noteEl.value.trim():String(ct.ghiChuBLD||'');
+          if(note&&noteEl&&!note.includes(signature))note+=' '+signature;
+          return {idDong:ct.idDong,nganSachDuyet:input?parseNumber(input.value):Number(ct.nganSachDuyet||0),ghiChuBLD:note};
         });
-        
-        if (itemsData.length === 0) { alert("Chưa có dữ liệu nào trên màn hình để lưu!"); return; }
-        
-        showLoading(true, "ĐANG ĐỒNG BỘ DỮ LIỆU...", `Đang xử lý 0 / ${itemsData.length} dòng...`);
-        let currentIndex = 0; const CHUNK_SIZE = 5; 
-
-        function sendNextChunk() {
-            if (currentIndex >= itemsData.length) {
-                showLoading(false); alert("✅ Hoàn tất! Hệ thống đã chốt duyệt xong toàn bộ dữ liệu.");
-                simulateRole(currentViewRole); return;
-            }
-            let chunk = itemsData.slice(currentIndex, currentIndex + CHUNK_SIZE);
-            let payload = JSON.stringify({ isFinalApprove: isFinal, items: chunk });
-
-            callAPI("bldApprove", { data: payload }, function(res) {
-                currentIndex += CHUNK_SIZE;
-                let displayCount = Math.min(currentIndex, itemsData.length);
-                document.getElementById('loadingSubtext').innerText = `Đang xử lý ${displayCount} / ${itemsData.length} dòng...`;
-                setTimeout(sendNextChunk, 150); 
-            });
-        }
-        sendNextChunk();
-      } catch (err) { showLoading(false); alert("Có lỗi cục bộ khi lưu. Vui lòng tải lại trang: " + err.message); }
+        callAPI('bldApprove',{data:JSON.stringify({isFinalApprove:!!isFinal,targetIdPhieu:id,items})},res=>{
+          if(!res||!res.success){showLoading(false);alert('Đã lưu '+done+'/'+ids.length+' phiếu; dừng ở '+id+': '+(res?.message||'Lỗi mạng'));return;}
+          done++;document.getElementById('loadingSubtext').innerText=done+' / '+ids.length+' phiếu';next();
+        });
+      }next();
     }
-    
+
     function sendApprovalMail(btn, idPhieu) {
       if(!confirm("Bạn có chắc chắn muốn gửi Email bản duyệt tới nhóm này?")) return;
       const originalText = btn.innerText; 
@@ -2970,6 +3003,7 @@ body.dark-mode .dash-header-left img {
             }
             let phieu = approvedItems[currentIndex];
             callAPI("sendPdfEmail", { idPhieu: phieu.idPhieu }, function(res) {
+                if(!res||!res.success){showLoading(false);alert('Đã gửi '+currentIndex+' email; dừng: '+(res?.message||'Lỗi mạng'));simulateRole(currentViewRole);return;}
                 currentIndex++;
                 document.getElementById('loadingSubtext').innerText = `Đã gửi ${currentIndex} / ${approvedItems.length} email...`;
                 setTimeout(sendNextEmail, 400);
@@ -2987,7 +3021,7 @@ body.dark-mode .dash-header-left img {
             document.body.appendChild(iframe);
             const doc = iframe.contentWindow.document; 
             doc.open();
-            doc.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>${title}</title><style>@page { size: A4 ${orientation}; margin: ${orientation === 'landscape' ? '12mm 15mm 15mm 15mm' : '12mm 15mm 35mm 15mm'}; } body { font-family: 'Times New Roman', Times, serif !important; font-size: ${orientation === 'landscape' ? '12pt' : '11pt'}; padding: 0; margin: 0; color: #000 !important; } .rounded-wrapper { border: 1.5px solid #000; border-radius: 12px; overflow: hidden; margin-bottom: 20px; } .styled-table { width: 100%; border-collapse: collapse; font-size: ${orientation === 'landscape' ? '12pt' : '11pt'}; } .styled-table th, .styled-table td { border: 1px solid #000; padding: 4px; text-align: center; vertical-align: middle; line-height: 1.3; } .styled-table tr:first-child th { border-top: none; } .styled-table tr:last-child td { border-bottom: none; } .styled-table tr th:first-child, .styled-table tr td:first-child { border-left: none; } .styled-table tr th:last-child, .styled-table tr td:last-child { border-right: none; } .no-border td { border: none !important; padding: 2px; text-align: center; } .signature { display: inline-block; border-radius: 12px; padding: 3px 8px; color: #0b1f8c; border: 1px solid #0b1f8c; font-size: 9pt; font-weight: bold; margin-top: 5px; } .form-table { width: 100%; font-size: 12pt; border-collapse: separate; border-spacing: 0 10px; margin-bottom: 20px; } .form-label { white-space: nowrap; font-weight: bold; text-align: left; } .form-dots { border-bottom: 1.5px dotted #000; text-align: center; padding: 0 10px; font-weight: normal; } .page-break { page-break-after: always !important; } * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; box-sizing: border-box !important; }</style></head><body>${htmlContent}</body></html>`);
+            doc.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>${escapeHtml(title)}</title><style>@page { size: A4 ${orientation}; margin: ${orientation === 'landscape' ? '12mm 15mm 15mm 15mm' : '12mm 15mm 35mm 15mm'}; } body { font-family: 'Times New Roman', Times, serif !important; font-size: ${orientation === 'landscape' ? '12pt' : '11pt'}; padding: 0; margin: 0; color: #000 !important; } .rounded-wrapper { border: 1.5px solid #000; border-radius: 12px; overflow: hidden; margin-bottom: 20px; } .styled-table { width: 100%; border-collapse: collapse; font-size: ${orientation === 'landscape' ? '12pt' : '11pt'}; } .styled-table th, .styled-table td { border: 1px solid #000; padding: 4px; text-align: center; vertical-align: middle; line-height: 1.3; } .styled-table tr:first-child th { border-top: none; } .styled-table tr:last-child td { border-bottom: none; } .styled-table tr th:first-child, .styled-table tr td:first-child { border-left: none; } .styled-table tr th:last-child, .styled-table tr td:last-child { border-right: none; } .no-border td { border: none !important; padding: 2px; text-align: center; } .signature { display: inline-block; border-radius: 12px; padding: 3px 8px; color: #0b1f8c; border: 1px solid #0b1f8c; font-size: 9pt; font-weight: bold; margin-top: 5px; } .form-table { width: 100%; font-size: 12pt; border-collapse: separate; border-spacing: 0 10px; margin-bottom: 20px; } .form-label { white-space: nowrap; font-weight: bold; text-align: left; } .form-dots { border-bottom: 1.5px dotted #000; text-align: center; padding: 0 10px; font-weight: normal; } .page-break { page-break-after: always !important; } * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; box-sizing: border-box !important; }</style></head><body>${htmlContent}</body></html>`);
             doc.close(); 
             setTimeout(() => { iframe.contentWindow.focus(); iframe.contentWindow.print(); setTimeout(() => { document.body.removeChild(iframe); }, 2000); }, 500);
         } catch(e) { showLoading(false); alert("Lỗi hệ thống in: " + e.message); }
@@ -3024,8 +3058,8 @@ body.dark-mode .dash-header-left img {
             else { repName = "............................................................."; repMnv = ".................................."; }
             
             formInfoHtml = `<table class="form-table" style="margin-bottom: 5px;">
-                <tr><td class="form-label" style="width: 1%;">Tên Gói Tổng:</td><td class="form-dots" style="text-align: left;"><b>${phieu.tenNhom||''}</b></td><td class="form-label" style="width: 1%; padding-left: 20px;">Email:</td><td class="form-dots" style="text-align: left;">${phieu.email||''}</td></tr>
-                <tr><td class="form-label">Phòng KD:</td><td class="form-dots" style="text-align: left;"><b>${phong}</b></td><td class="form-label" style="padding-left: 20px;">Khối KD:</td><td class="form-dots" style="text-align: left;"><b>${khoi}</b></td></tr>
+                <tr><td class="form-label" style="width: 1%;">Tên Gói Tổng:</td><td class="form-dots" style="text-align: left;"><b>${escapeHtml(phieu.tenNhom||'')}</b></td><td class="form-label" style="width: 1%; padding-left: 20px;">Email:</td><td class="form-dots" style="text-align: left;">${escapeHtml(phieu.email||'')}</td></tr>
+                <tr><td class="form-label">Phòng KD:</td><td class="form-dots" style="text-align: left;"><b>${escapeHtml(phong)}</b></td><td class="form-label" style="padding-left: 20px;">Khối KD:</td><td class="form-dots" style="text-align: left;"><b>${escapeHtml(khoi)}</b></td></tr>
                 <tr><td colspan="4" style="padding-top: 10px; font-weight: bold;">Danh sách Thành viên tham gia:</td></tr>
                 <tr><td colspan="4">
                     <div style="border: 1px solid #ccc; border-radius: 8px; padding: 8px 12px; background: #fafafa; column-count: 5; column-gap: 15px; text-align: left; font-size: 8.5pt; line-height: 1.3; margin-top: 5px;">
@@ -3038,7 +3072,7 @@ body.dark-mode .dash-header-left img {
             let tvRaw = phieu.thanhVien ? String(phieu.thanhVien) : "...";
             repName = tvRaw.split(',')[0].trim(); repMnv = mnvRaw.split(',')[0].trim();
             let htmlMembers = tvRaw.split(',').map(n => n.trim()).join(', '); let htmlMnv = mnvRaw.split(',').map(n => n.trim()).join(', ');
-            formInfoHtml = `<table class="form-table"><tr><td class="form-label" style="width: 1%;">Thành viên:</td><td class="form-dots">${htmlMembers}</td><td class="form-label" style="width: 1%; padding-left: 20px;">Mã NV:</td><td class="form-dots">${htmlMnv}</td></tr><tr><td class="form-label">Tên nhóm:</td><td class="form-dots"><b>${phieu.tenNhom||''}</b></td><td class="form-label" style="padding-left: 20px;">Email:</td><td class="form-dots">${phieu.email||''}</td></tr><tr><td class="form-label">Phòng KD:</td><td class="form-dots"><b>${phong}</b></td><td class="form-label" style="padding-left: 20px;">Khối KD:</td><td class="form-dots"><b>${khoi}</b></td></tr></table>`;
+            formInfoHtml = `<table class="form-table"><tr><td class="form-label" style="width: 1%;">Thành viên:</td><td class="form-dots">${escapeHtml(htmlMembers)}</td><td class="form-label" style="width: 1%; padding-left: 20px;">Mã NV:</td><td class="form-dots">${escapeHtml(htmlMnv)}</td></tr><tr><td class="form-label">Tên nhóm:</td><td class="form-dots"><b>${escapeHtml(phieu.tenNhom||'')}</b></td><td class="form-label" style="padding-left: 20px;">Email:</td><td class="form-dots">${escapeHtml(phieu.email||'')}</td></tr><tr><td class="form-label">Phòng KD:</td><td class="form-dots"><b>${escapeHtml(phong)}</b></td><td class="form-label" style="padding-left: 20px;">Khối KD:</td><td class="form-dots"><b>${escapeHtml(khoi)}</b></td></tr></table>`;
         }
         return { repName, repMnv, formInfoHtml };
     }
@@ -3057,7 +3091,7 @@ body.dark-mode .dash-header-left img {
             
             let displayNS = "";
             let trStyle = "";
-            let prjDisplay = `<b>${ct.tenDuAn||''}</b>`;
+            let prjDisplay = `<b>${escapeHtml(ct.tenDuAn||'')}</b>`;
 
             if (isTruyThu) {
                 displayNS = `<s style="opacity:0.6">${formatNumber(ct.nganSachDeXuat)}</s>`;
@@ -3065,15 +3099,15 @@ body.dark-mode .dash-header-left img {
                 // Xử lý giao diện in cho dự án bị từ chối
                 displayNS = `<span style="color:red; font-weight:bold;">0đ (Từ chối)</span>`;
                 trStyle = `background-color: #fbeee6; color: #a93226;`;
-                prjDisplay = `<s>${ct.tenDuAn||''}</s><br><span style="font-size:9pt; color:#c0392b; font-weight:bold;">(Dự án đã bị loại)</span>`;
+                prjDisplay = `<s>${escapeHtml(ct.tenDuAn||'')}</s><br><span style="font-size:9pt; color:#c0392b; font-weight:bold;">(Dự án đã bị loại)</span>`;
             } else {
                 displayNS = formatNumber(valNS);
             }
 
-            rowsHtml += `<tr style="${trStyle}"><td>${index+1}</td><td>${prjDisplay}</td><td style="color:#c00000; font-weight:bold;">${displayNS}</td><td>${ct.start||''}</td><td>${ct.end||''}</td><td>${ct.kpi || ''}</td><td>${ct.channel || ''}</td><td>${ct.phone || ''}</td><td>${ct.account || ''}</td><td></td></tr>`; 
+            rowsHtml += `<tr style="${trStyle}"><td>${index+1}</td><td>${prjDisplay}</td><td style="color:#c00000; font-weight:bold;">${displayNS}</td><td>${escapeHtml(ct.start||'')}</td><td>${escapeHtml(ct.end||'')}</td><td>${escapeHtml(ct.kpi || '')}</td><td>${escapeHtml(ct.channel || '')}</td><td>${escapeHtml(ct.phone || '')}</td><td>${escapeHtml(ct.account || '')}</td><td></td></tr>`; 
           });
             let titlePrefix = isTruyThu ? `<span style="color:red; font-size:14pt;">(ĐÃ BỊ TRUY THU GÓI)</span><br>` : '';
-            let htmlString = `<div style="width: 100%; box-sizing: border-box; line-height: 1.2;"><table class="no-border" style="width: 100%; margin-bottom: 5px;"><tr><td style="width: 45%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11.5pt; color: #0b1f8c;">CÔNG TY CP PHÁT TRIỂN DỊCH VỤ<br>VÀ ĐỊA ỐC AN VIỆT HOMES</td><td style="width: 55%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11.5pt;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br>Độc lập - Tự do - Hạnh Phúc<hr style="width: 50%; border-top: 1.5px solid #000; margin: 4px auto;"></td></tr></table><div style="text-align: right; font-style: italic; font-size: 11pt; margin-bottom: 15px; margin-right: 15px;">${dateStr}</div><div style="text-align:center; font-size: 16pt; font-weight: bold; margin-bottom: 8px; color:#0b1f8c;">${titlePrefix}ĐỀ XUẤT CHIẾN DỊCH MARKETING</div><p style="text-align:center; font-size: 11pt; font-style: italic; margin-top: 0; margin-bottom: 20px;">Mã phiếu: <b>${phieu.idPhieu||''}</b></p>${formInfoHtml}<div style="font-weight: bold; font-size: 11pt; margin-bottom: 8px; text-align: left;">Nội dung đề xuất chiến dịch Marketing</div><div class="rounded-wrapper"><table class="styled-table"><thead><tr style="background-color:#0b1f8c; color:#fff; font-weight:bold;"><th rowspan="2">STT</th><th rowspan="2">Dự án</th><th colspan="4">Thông tin chiến dịch Marketing đăng ký</th><th rowspan="2">Kênh chạy</th><th rowspan="2">Số điện thoại<br>đăng ký</th><th rowspan="2">Tài khoản<br>chạy QC</th><th rowspan="2">BLĐ<br>Duyệt</th></tr><tr style="background-color:#0b1f8c; color:#fff; font-weight:bold;"><th>Ngân sách</th><th>Bắt đầu</th><th>Kết thúc</th><th>KPI</th></tr></thead><tbody>${rowsHtml}</tbody><tr style="background:#f4f6f8; font-weight:bold;"><td colspan="2" style="text-align:right !important;">TỔNG CỘNG</td><td style="color:#fff; background:#0b1f8c; font-size:13pt;">${formatNumber(tongTien)}</td><td colspan="7"></td></tr></table></div>${getProposalSignatureHTML(phieu)}</div>`;
+            let htmlString = `<div style="width: 100%; box-sizing: border-box; line-height: 1.2;"><table class="no-border" style="width: 100%; margin-bottom: 5px;"><tr><td style="width: 45%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11.5pt; color: #0b1f8c;">CÔNG TY CP PHÁT TRIỂN DỊCH VỤ<br>VÀ ĐỊA ỐC AN VIỆT HOMES</td><td style="width: 55%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11.5pt;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br>Độc lập - Tự do - Hạnh Phúc<hr style="width: 50%; border-top: 1.5px solid #000; margin: 4px auto;"></td></tr></table><div style="text-align: right; font-style: italic; font-size: 11pt; margin-bottom: 15px; margin-right: 15px;">${dateStr}</div><div style="text-align:center; font-size: 16pt; font-weight: bold; margin-bottom: 8px; color:#0b1f8c;">${titlePrefix}ĐỀ XUẤT CHIẾN DỊCH MARKETING</div><p style="text-align:center; font-size: 11pt; font-style: italic; margin-top: 0; margin-bottom: 20px;">Mã phiếu: <b>${escapeHtml(phieu.idPhieu||'')}</b></p>${formInfoHtml}<div style="font-weight: bold; font-size: 11pt; margin-bottom: 8px; text-align: left;">Nội dung đề xuất chiến dịch Marketing</div><div class="rounded-wrapper"><table class="styled-table"><thead><tr style="background-color:#0b1f8c; color:#fff; font-weight:bold;"><th rowspan="2">STT</th><th rowspan="2">Dự án</th><th colspan="4">Thông tin chiến dịch Marketing đăng ký</th><th rowspan="2">Kênh chạy</th><th rowspan="2">Số điện thoại<br>đăng ký</th><th rowspan="2">Tài khoản<br>chạy QC</th><th rowspan="2">BLĐ<br>Duyệt</th></tr><tr style="background-color:#0b1f8c; color:#fff; font-weight:bold;"><th>Ngân sách</th><th>Bắt đầu</th><th>Kết thúc</th><th>KPI</th></tr></thead><tbody>${rowsHtml}</tbody><tr style="background:#f4f6f8; font-weight:bold;"><td colspan="2" style="text-align:right !important;">TỔNG CỘNG</td><td style="color:#fff; background:#0b1f8c; font-size:13pt;">${formatNumber(tongTien)}</td><td colspan="7"></td></tr></table></div>${getProposalSignatureHTML(phieu)}</div>`;
             printHTMLNative(htmlString, 'landscape', 'Ban_Duyet_MKT_' + phieu.idPhieu);
         } else if (currentPrintContext.type === 'advance') {
             let prjNames = []; let totalDuyet = 0; let rowsHtml = ''; 
@@ -3087,11 +3121,11 @@ body.dark-mode .dash-header-left img {
                 let advanceAmt = Math.round(valNS * Number(phieu.advPercent||0) / 100); 
                 let displayBdg = isTruyThu ? `<s style="opacity:0.6">${formatNumber(valNS)}</s>` : formatNumber(valNS);
                 let displayAdv = isTruyThu ? `<s style="opacity:0.6">${formatNumber(advanceAmt)}</s>` : formatNumber(advanceAmt);
-                rowsHtml += `<tr><td>Tháng ${mThang}</td><td><b>${ct.tenDuAn||''}</b></td><td style="color:#c00000; font-weight:bold;">${displayBdg}</td><td style="color:#c00000; font-weight:bold;">${displayAdv}</td></tr>`; 
+                rowsHtml += `<tr><td>Tháng ${mThang}</td><td><b>${escapeHtml(ct.tenDuAn||'')}</b></td><td style="color:#c00000; font-weight:bold;">${displayBdg}</td><td style="color:#c00000; font-weight:bold;">${displayAdv}</td></tr>`; 
             });
             let totalAdvance = Math.round(totalDuyet * Number(phieu.advPercent||0) / 100); let remaining = totalDuyet - totalAdvance;
             let titlePrefix = isTruyThu ? `<span style="color:red; font-size:14pt;">(ĐÃ TRUY THU LẠI TIỀN)</span><br>` : '';
-            let htmlString = `<div style="width: 100%; box-sizing: border-box; line-height: 1.25;"><table class="no-border" style="width: 100%; margin-bottom: 5px;"><tr><td style="width: 45%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt; color: #0b1f8c;">CÔNG TY CP PHÁT TRIỂN DỊCH VỤ<br>VÀ ĐỊA ỐC AN VIỆT HOMES</td><td style="width: 55%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br>Độc lập - Tự do - Hạnh Phúc<hr style="width: 50%; border-top: 1.5px solid #000; margin: 4px auto;"></td></tr></table><div style="text-align: right; font-style: italic; font-size: 11pt; margin-bottom: 15px; margin-right: 15px;">${dateStr}</div><div style="text-align: center; font-size: 16pt; font-weight: bold; margin-bottom: 8px; color:#0b1f8c;">${titlePrefix}ĐƠN XIN TẠM ỨNG MARKETING</div><p style="margin: 5px 0; text-align: left !important; font-size: 11pt;"><u>Kính gửi:</u> <b>Ban Lãnh Đạo Công ty Cổ phần Phát triển Dịch vụ và Địa ốc An Việt Homes</b></p><div style="text-align: justify; margin: 8px 0; font-size: 11pt; line-height: 1.3;"><span style="display:inline-block; width: 30px;"></span>Tôi tên là: <b>${repName}</b>. Có mã nhân viên là: <b>${repMnv}</b>,<br>đại diện nhóm: <b>${phieu.tenNhom||''}</b> thuộc phòng kinh doanh: <b>${phong} - Khối ${khoi}</b>.<br>Làm đơn xin tạm ứng khoản chi phí hỗ trợ Marketing (“MKT”) với các nội dung sau đây:</div><table class="no-border" style="width: 100%; margin-bottom: 10px; font-size:11pt;"><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.1.</td><td style="text-align: left !important;">Tạm ứng cho cá nhân/nhóm: <b>Nhóm ${phieu.tenNhom||''}</b></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.2.</td><td style="text-align: left !important;">Nội dung tạm ứng: <b>Tạm ứng marketing dự án ${prjNames.join(', ')}</b></td></tr></table><div class="rounded-wrapper" style="margin-bottom: 10px;"><table class="styled-table" style="font-size: 11pt;"><thead><tr style="background-color:#0b1f8c; color:#fff; font-weight:bold;"><th>Tháng chạy MKT</th><th>Dự án</th><th>Ngân sách MKT</th><th>Số tiền được tạm ứng</th></tr></thead><tbody>${rowsHtml}<tr style="background:#f4f6f8; font-weight:bold;"><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền tạm ứng MKT lần 1 (${phieu.advPercent||0}%)</td><td style="text-align:center !important; color:#0b1f8c; font-size: 12pt; padding: 4px;">${formatNumber(isTruyThu?0:totalAdvance)}</td></tr><tr><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền tạm ứng MKT lần 2</td><td style="padding: 4px;"></td></tr><tr style="font-weight:bold;"><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền còn lại</td><td style="text-align:center !important; color:#0b1f8c; font-size: 12pt; padding: 4px;">${formatNumber(isTruyThu?0:remaining)}</td></tr></tbody></table></div><table class="no-border" style="width: 100%; margin-bottom: 10px; font-size:11pt;"><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.3.</td><td style="text-align: left !important;">Số tiền tạm ứng kỳ này: <b>${formatNumber(isTruyThu?0:totalAdvance)} VNĐ</b><br><i style="font-size: 10.5pt;"></i></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important; padding-top: 5px !important;">1.4.</td><td style="text-align: left !important; padding-top: 5px !important;">Hình thức chi tạm ứng: Chuyển khoản. Thông tin số tài khoản nhận tạm ứng:<div style="padding-left: 15px; margin-top: 4px;">- Chủ tài khoản: <b>${phieu.bankOwner||''}</b><br>- Số tài khoản: <b>${phieu.bankAccount||''}</b><br>- Mở tại ngân hàng: <b>${phieu.bankName||''}</b></div></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important; padding-top: 5px !important;">1.5.</td><td style="text-align: justify !important; padding-top: 5px !important; line-height: 1.3;">Tôi/chúng tôi xin cam kết chạy đủ ngân sách trong thời gian hỗ trợ, nếu số tiền tôi/chúng tôi tạm ứng vượt quá số tiền được hỗ trợ marketing, tôi/chúng đồng ý cho Công ty khấu trừ phần chênh lệch đó vào lương, Hoa hồng và Thưởng từ các Giao dịch khác mà tôi/chúng tôi có tại Công ty. Trường hợp không đủ khấu trừ, tôi/chúng tôi hoàn toàn đồng ý mọi phương án xử lý từ Ban Lãnh đạo Công ty.</td></tr></table><p style="margin: 0 0 10px 35px; text-align: left !important; font-size:11pt;">Kính đề nghị Ban Lãnh đạo hỗ trợ và phê duyệt.<br>Trân trọng cảm ơn!</p>${getAdvanceSignatureHTML(phieu)}</div>`;
+            let htmlString = `<div style="width: 100%; box-sizing: border-box; line-height: 1.25;"><table class="no-border" style="width: 100%; margin-bottom: 5px;"><tr><td style="width: 45%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt; color: #0b1f8c;">CÔNG TY CP PHÁT TRIỂN DỊCH VỤ<br>VÀ ĐỊA ỐC AN VIỆT HOMES</td><td style="width: 55%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br>Độc lập - Tự do - Hạnh Phúc<hr style="width: 50%; border-top: 1.5px solid #000; margin: 4px auto;"></td></tr></table><div style="text-align: right; font-style: italic; font-size: 11pt; margin-bottom: 15px; margin-right: 15px;">${dateStr}</div><div style="text-align: center; font-size: 16pt; font-weight: bold; margin-bottom: 8px; color:#0b1f8c;">${titlePrefix}ĐƠN XIN TẠM ỨNG MARKETING</div><p style="margin: 5px 0; text-align: left !important; font-size: 11pt;"><u>Kính gửi:</u> <b>Ban Lãnh Đạo Công ty Cổ phần Phát triển Dịch vụ và Địa ốc An Việt Homes</b></p><div style="text-align: justify; margin: 8px 0; font-size: 11pt; line-height: 1.3;"><span style="display:inline-block; width: 30px;"></span>Tôi tên là: <b>${escapeHtml(repName)}</b>. Có mã nhân viên là: <b>${escapeHtml(repMnv)}</b>,<br>đại diện nhóm: <b>${escapeHtml(phieu.tenNhom||'')}</b> thuộc phòng kinh doanh: <b>${escapeHtml(phong)} - Khối ${escapeHtml(khoi)}</b>.<br>Làm đơn xin tạm ứng khoản chi phí hỗ trợ Marketing (“MKT”) với các nội dung sau đây:</div><table class="no-border" style="width: 100%; margin-bottom: 10px; font-size:11pt;"><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.1.</td><td style="text-align: left !important;">Tạm ứng cho cá nhân/nhóm: <b>Nhóm ${escapeHtml(phieu.tenNhom||'')}</b></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.2.</td><td style="text-align: left !important;">Nội dung tạm ứng: <b>Tạm ứng marketing dự án ${escapeHtml(prjNames.join(', '))}</b></td></tr></table><div class="rounded-wrapper" style="margin-bottom: 10px;"><table class="styled-table" style="font-size: 11pt;"><thead><tr style="background-color:#0b1f8c; color:#fff; font-weight:bold;"><th>Tháng chạy MKT</th><th>Dự án</th><th>Ngân sách MKT</th><th>Số tiền được tạm ứng</th></tr></thead><tbody>${rowsHtml}<tr style="background:#f4f6f8; font-weight:bold;"><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền tạm ứng MKT lần 1 (${phieu.advPercent||0}%)</td><td style="text-align:center !important; color:#0b1f8c; font-size: 12pt; padding: 4px;">${formatNumber(isTruyThu?0:totalAdvance)}</td></tr><tr><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền tạm ứng MKT lần 2</td><td style="padding: 4px;"></td></tr><tr style="font-weight:bold;"><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền còn lại</td><td style="text-align:center !important; color:#0b1f8c; font-size: 12pt; padding: 4px;">${formatNumber(isTruyThu?0:remaining)}</td></tr></tbody></table></div><table class="no-border" style="width: 100%; margin-bottom: 10px; font-size:11pt;"><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.3.</td><td style="text-align: left !important;">Số tiền tạm ứng kỳ này: <b>${formatNumber(isTruyThu?0:totalAdvance)} VNĐ</b><br><i style="font-size: 10.5pt;"></i></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important; padding-top: 5px !important;">1.4.</td><td style="text-align: left !important; padding-top: 5px !important;">Hình thức chi tạm ứng: Chuyển khoản. Thông tin số tài khoản nhận tạm ứng:<div style="padding-left: 15px; margin-top: 4px;">- Chủ tài khoản: <b>${escapeHtml(phieu.bankOwner||'')}</b><br>- Số tài khoản: <b>${escapeHtml(phieu.bankAccount||'')}</b><br>- Mở tại ngân hàng: <b>${escapeHtml(phieu.bankName||'')}</b></div></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important; padding-top: 5px !important;">1.5.</td><td style="text-align: justify !important; padding-top: 5px !important; line-height: 1.3;">Tôi/chúng tôi xin cam kết chạy đủ ngân sách trong thời gian hỗ trợ, nếu số tiền tôi/chúng tôi tạm ứng vượt quá số tiền được hỗ trợ marketing, tôi/chúng đồng ý cho Công ty khấu trừ phần chênh lệch đó vào lương, Hoa hồng và Thưởng từ các Giao dịch khác mà tôi/chúng tôi có tại Công ty. Trường hợp không đủ khấu trừ, tôi/chúng tôi hoàn toàn đồng ý mọi phương án xử lý từ Ban Lãnh đạo Công ty.</td></tr></table><p style="margin: 0 0 10px 35px; text-align: left !important; font-size:11pt;">Kính đề nghị Ban Lãnh đạo hỗ trợ và phê duyệt.<br>Trân trọng cảm ơn!</p>${getAdvanceSignatureHTML(phieu)}</div>`;
             printHTMLNative(htmlString, 'portrait', 'Don_Tam_Ung_MKT_' + phieu.idPhieu);
         }
     }
@@ -3115,7 +3149,7 @@ body.dark-mode .dash-header-left img {
             
             let displayNS = "";
             let trStyle = "";
-            let prjDisplay = `<b>${ct.tenDuAn||''}</b>`;
+            let prjDisplay = `<b>${escapeHtml(ct.tenDuAn||'')}</b>`;
 
             if (isTruyThu) {
                 displayNS = `<s style="opacity:0.6">${formatNumber(ct.nganSachDeXuat)}</s>`;
@@ -3123,16 +3157,16 @@ body.dark-mode .dash-header-left img {
                 // Xử lý giao diện in cho dự án bị từ chối
                 displayNS = `<span style="color:red; font-weight:bold;">0đ (Từ chối)</span>`;
                 trStyle = `background-color: #fbeee6; color: #a93226;`;
-                prjDisplay = `<s>${ct.tenDuAn||''}</s><br><span style="font-size:9pt; color:#c0392b; font-weight:bold;">(Dự án đã bị loại)</span>`;
+                prjDisplay = `<s>${escapeHtml(ct.tenDuAn||'')}</s><br><span style="font-size:9pt; color:#c0392b; font-weight:bold;">(Dự án đã bị loại)</span>`;
             } else {
                 displayNS = formatNumber(valNS);
             }
 
-            rowsHtml += `<tr style="${trStyle}"><td>${index+1}</td><td>${prjDisplay}</td><td style="color:#c00000; font-weight:bold;">${displayNS}</td><td>${ct.start||''}</td><td>${ct.end||''}</td><td>${ct.kpi || ''}</td><td>${ct.channel || ''}</td><td>${ct.phone || ''}</td><td>${ct.account || ''}</td><td></td></tr>`; 
+            rowsHtml += `<tr style="${trStyle}"><td>${index+1}</td><td>${prjDisplay}</td><td style="color:#c00000; font-weight:bold;">${displayNS}</td><td>${escapeHtml(ct.start||'')}</td><td>${escapeHtml(ct.end||'')}</td><td>${escapeHtml(ct.kpi || '')}</td><td>${escapeHtml(ct.channel || '')}</td><td>${escapeHtml(ct.phone || '')}</td><td>${escapeHtml(ct.account || '')}</td><td></td></tr>`; 
           });
           let titlePrefix = isTruyThu ? `<span style="color:red; font-size:14pt;">(ĐÃ BỊ TRUY THU GÓI)</span><br>` : '';
 
-          htmlString += `<div class="${i < filteredData.length - 1 ? 'page-break' : ''}" style="width: 100%; box-sizing: border-box; line-height: 1.2;"><table class="no-border" style="width: 100%; margin-bottom: 5px;"><tr><td style="width: 45%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt; color: #0b1f8c;">CÔNG TY CP PHÁT TRIỂN DỊCH VỤ<br>VÀ ĐỊA ỐC AN VIỆT HOMES</td><td style="width: 55%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br>Độc lập - Tự do - Hạnh Phúc<hr style="width: 50%; border-top: 1px solid #000; margin: 4px auto;"></td></tr></table><div style="text-align: right; font-style: italic; font-size: 11pt; margin-bottom: 15px; margin-right: 15px;">${dateStr}</div><div style="text-align:center; font-size: 16pt; font-weight: bold; margin-bottom: 8px; color:#0b1f8c;">${titlePrefix}ĐỀ XUẤT CHIẾN DỊCH MARKETING</div><p style="text-align:center; font-size: 11pt; font-style: italic; margin-top: 0; margin-bottom: 20px;">Mã phiếu: <b>${phieu.idPhieu||''}</b></p>${formInfoHtml}<div style="font-weight: bold; font-size: 11pt; margin-bottom: 8px; text-align: left;">Nội dung đề xuất chiến dịch Marketing</div><div class="rounded-wrapper"><table class="styled-table"><thead><tr style="background-color:#0b1f8c; color:#fff; font-weight:bold;"><th rowspan="2">STT</th><th rowspan="2">Dự án</th><th colspan="4">Thông tin chiến dịch Marketing đăng ký</th><th rowspan="2">Kênh chạy</th><th rowspan="2">Số điện thoại<br>đăng ký</th><th rowspan="2">Tài khoản<br>chạy QC</th><th rowspan="2">BLĐ<br>Duyệt</th></tr><tr style="background-color:#0b1f8c; color:#fff; font-weight:bold;"><th>Ngân sách</th><th>Bắt đầu</th><th>Kết thúc</th><th>KPI</th></tr></thead><tbody>${rowsHtml}</tbody><tr style="background:#f4f6f8; font-weight:bold;"><td colspan="2" style="text-align:right !important;">TỔNG CỘNG</td><td style="color:#fff; background:#0b1f8c; font-size:13pt;">${formatNumber(tongTien)}</td><td colspan="7"></td></tr></table></div>${getProposalSignatureHTML(phieu)}</div>`;
+          htmlString += `<div class="${i < filteredData.length - 1 ? 'page-break' : ''}" style="width: 100%; box-sizing: border-box; line-height: 1.2;"><table class="no-border" style="width: 100%; margin-bottom: 5px;"><tr><td style="width: 45%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt; color: #0b1f8c;">CÔNG TY CP PHÁT TRIỂN DỊCH VỤ<br>VÀ ĐỊA ỐC AN VIỆT HOMES</td><td style="width: 55%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br>Độc lập - Tự do - Hạnh Phúc<hr style="width: 50%; border-top: 1px solid #000; margin: 4px auto;"></td></tr></table><div style="text-align: right; font-style: italic; font-size: 11pt; margin-bottom: 15px; margin-right: 15px;">${dateStr}</div><div style="text-align:center; font-size: 16pt; font-weight: bold; margin-bottom: 8px; color:#0b1f8c;">${titlePrefix}ĐỀ XUẤT CHIẾN DỊCH MARKETING</div><p style="text-align:center; font-size: 11pt; font-style: italic; margin-top: 0; margin-bottom: 20px;">Mã phiếu: <b>${escapeHtml(phieu.idPhieu||'')}</b></p>${formInfoHtml}<div style="font-weight: bold; font-size: 11pt; margin-bottom: 8px; text-align: left;">Nội dung đề xuất chiến dịch Marketing</div><div class="rounded-wrapper"><table class="styled-table"><thead><tr style="background-color:#0b1f8c; color:#fff; font-weight:bold;"><th rowspan="2">STT</th><th rowspan="2">Dự án</th><th colspan="4">Thông tin chiến dịch Marketing đăng ký</th><th rowspan="2">Kênh chạy</th><th rowspan="2">Số điện thoại<br>đăng ký</th><th rowspan="2">Tài khoản<br>chạy QC</th><th rowspan="2">BLĐ<br>Duyệt</th></tr><tr style="background-color:#0b1f8c; color:#fff; font-weight:bold;"><th>Ngân sách</th><th>Bắt đầu</th><th>Kết thúc</th><th>KPI</th></tr></thead><tbody>${rowsHtml}</tbody><tr style="background:#f4f6f8; font-weight:bold;"><td colspan="2" style="text-align:right !important;">TỔNG CỘNG</td><td style="color:#fff; background:#0b1f8c; font-size:13pt;">${formatNumber(tongTien)}</td><td colspan="7"></td></tr></table></div>${getProposalSignatureHTML(phieu)}</div>`;
         });
         printHTMLNative(htmlString, 'landscape', 'Ban_Duyet_MKT_' + monthVal);
       } catch(e) { showLoading(false); alert("Lỗi xử lý dữ liệu in: " + e.message); }
@@ -3160,12 +3194,12 @@ body.dark-mode .dash-header-left img {
             let mThang = monthVal.split('-')[1]; let advanceAmt = Math.round(valNS * Number(phieu.advPercent||0) / 100); 
             let displayBdg = isTruyThu ? `<s style="opacity:0.6">${formatNumber(valNS)}</s>` : formatNumber(valNS);
             let displayAdv = isTruyThu ? `<s style="opacity:0.6">${formatNumber(advanceAmt)}</s>` : formatNumber(advanceAmt);
-            rowsHtml += `<tr><td>Tháng ${mThang}</td><td><b>${ct.tenDuAn||''}</b></td><td style="color:#c00000; font-weight:bold;">${displayBdg}</td><td style="color:#c00000; font-weight:bold;">${displayAdv}</td></tr>`; 
+            rowsHtml += `<tr><td>Tháng ${mThang}</td><td><b>${escapeHtml(ct.tenDuAn||'')}</b></td><td style="color:#c00000; font-weight:bold;">${displayBdg}</td><td style="color:#c00000; font-weight:bold;">${displayAdv}</td></tr>`; 
           });
           let totalAdvance = Math.round(totalDuyet * Number(phieu.advPercent||0) / 100); let remaining = totalDuyet - totalAdvance;
           let titlePrefix = isTruyThu ? `<span style="color:red; font-size:14pt;">(ĐÃ TRUY THU LẠI TIỀN)</span><br>` : '';
 
-          htmlString += `<div class="${i < filteredData.length - 1 ? 'page-break' : ''}" style="width: 100%; box-sizing: border-box; line-height: 1.25;"><table class="no-border" style="width: 100%; margin-bottom: 5px;"><tr><td style="width: 45%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt; color: #0b1f8c;">CÔNG TY CP PHÁT TRIỂN DỊCH VỤ<br>VÀ ĐỊA ỐC AN VIỆT HOMES</td><td style="width: 55%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br>Độc lập - Tự do - Hạnh Phúc<hr style="width: 50%; border-top: 1.5px solid #000; margin: 4px auto;"></td></tr></table><div style="text-align: right; font-style: italic; font-size: 11pt; margin-bottom: 15px; margin-right: 15px;">${dateStr}</div><div style="text-align: center; font-size: 16pt; font-weight: bold; margin-bottom: 8px; color:#0b1f8c;">${titlePrefix}ĐƠN XIN TẠM ỨNG MARKETING</div><p style="margin: 5px 0; text-align: left !important; font-size: 11pt;"><u>Kính gửi:</u> <b>Ban Lãnh Đạo Công ty Cổ phần Phát triển Dịch vụ và Địa ốc An Việt Homes</b></p><div style="text-align: justify; margin: 8px 0; font-size: 11pt; line-height: 1.3;"><span style="display:inline-block; width: 30px;"></span>Tôi tên là: <b>${repName}</b>. Có mã nhân viên là: <b>${repMnv}</b>,<br>đại diện nhóm: <b>${phieu.tenNhom||''}</b> thuộc phòng kinh doanh: <b>${phong} - Khối ${khoi}</b>.<br>Làm đơn xin tạm ứng khoản chi phí hỗ trợ Marketing (“MKT”) với các nội dung sau đây:</div><table class="no-border" style="width: 100%; margin-bottom: 10px; font-size:11pt;"><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.1.</td><td style="text-align: left !important;">Tạm ứng cho cá nhân/nhóm: <b>Nhóm ${phieu.tenNhom||''}</b></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.2.</td><td style="text-align: left !important;">Nội dung tạm ứng: <b>Tạm ứng marketing dự án ${prjNames.join(', ')}</b></td></tr></table><div class="rounded-wrapper" style="margin-bottom: 10px;"><table class="styled-table" style="font-size: 11pt;"><thead><tr style="background-color:#0b1f8c; color:#fff; font-weight:bold;"><th>Tháng chạy MKT</th><th>Dự án</th><th>Ngân sách MKT</th><th>Số tiền được tạm ứng</th></tr></thead><tbody>${rowsHtml}<tr style="background:#f4f6f8; font-weight:bold;"><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền tạm ứng MKT lần 1 (${phieu.advPercent||0}%)</td><td style="text-align:center !important; color:#0b1f8c; font-size: 12pt; padding: 4px;">${formatNumber(isTruyThu?0:totalAdvance)}</td></tr><tr><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền tạm ứng MKT lần 2</td><td style="padding: 4px;"></td></tr><tr style="font-weight:bold;"><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền còn lại</td><td style="text-align:center !important; color:#0b1f8c; font-size: 12pt; padding: 4px;">${formatNumber(isTruyThu?0:remaining)}</td></tr></tbody></table></div><table class="no-border" style="width: 100%; margin-bottom: 10px; font-size:11pt;"><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.3.</td><td style="text-align: left !important;">Số tiền tạm ứng kỳ này: <b>${formatNumber(isTruyThu?0:totalAdvance)} VNĐ</b><br><i style="font-size: 10.5pt;"></i></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important; padding-top: 5px !important;">1.4.</td><td style="text-align: left !important; padding-top: 5px !important;">Hình thức chi tạm ứng: Chuyển khoản. Thông tin số tài khoản nhận tạm ứng:<div style="padding-left: 15px; margin-top: 4px;">- Chủ tài khoản: <b>${phieu.bankOwner||''}</b><br>- Số tài khoản: <b>${phieu.bankAccount||''}</b><br>- Mở tại ngân hàng: <b>${phieu.bankName||''}</b></div></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important; padding-top: 5px !important;">1.5.</td><td style="text-align: justify !important; padding-top: 5px !important; line-height: 1.3;">Tôi/chúng tôi xin cam kết chạy đủ ngân sách trong thời gian hỗ trợ...</td></tr></table><p style="margin: 0 0 10px 35px; text-align: left !important; font-size:11pt;">Kính đề nghị Ban Lãnh đạo hỗ trợ và phê duyệt.<br>Trân trọng cảm ơn!</p>${getAdvanceSignatureHTML(phieu)}</div>`;
+          htmlString += `<div class="${i < filteredData.length - 1 ? 'page-break' : ''}" style="width: 100%; box-sizing: border-box; line-height: 1.25;"><table class="no-border" style="width: 100%; margin-bottom: 5px;"><tr><td style="width: 45%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt; color: #0b1f8c;">CÔNG TY CP PHÁT TRIỂN DỊCH VỤ<br>VÀ ĐỊA ỐC AN VIỆT HOMES</td><td style="width: 55%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br>Độc lập - Tự do - Hạnh Phúc<hr style="width: 50%; border-top: 1.5px solid #000; margin: 4px auto;"></td></tr></table><div style="text-align: right; font-style: italic; font-size: 11pt; margin-bottom: 15px; margin-right: 15px;">${dateStr}</div><div style="text-align: center; font-size: 16pt; font-weight: bold; margin-bottom: 8px; color:#0b1f8c;">${titlePrefix}ĐƠN XIN TẠM ỨNG MARKETING</div><p style="margin: 5px 0; text-align: left !important; font-size: 11pt;"><u>Kính gửi:</u> <b>Ban Lãnh Đạo Công ty Cổ phần Phát triển Dịch vụ và Địa ốc An Việt Homes</b></p><div style="text-align: justify; margin: 8px 0; font-size: 11pt; line-height: 1.3;"><span style="display:inline-block; width: 30px;"></span>Tôi tên là: <b>${escapeHtml(repName)}</b>. Có mã nhân viên là: <b>${escapeHtml(repMnv)}</b>,<br>đại diện nhóm: <b>${escapeHtml(phieu.tenNhom||'')}</b> thuộc phòng kinh doanh: <b>${escapeHtml(phong)} - Khối ${escapeHtml(khoi)}</b>.<br>Làm đơn xin tạm ứng khoản chi phí hỗ trợ Marketing (“MKT”) với các nội dung sau đây:</div><table class="no-border" style="width: 100%; margin-bottom: 10px; font-size:11pt;"><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.1.</td><td style="text-align: left !important;">Tạm ứng cho cá nhân/nhóm: <b>Nhóm ${escapeHtml(phieu.tenNhom||'')}</b></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.2.</td><td style="text-align: left !important;">Nội dung tạm ứng: <b>Tạm ứng marketing dự án ${escapeHtml(prjNames.join(', '))}</b></td></tr></table><div class="rounded-wrapper" style="margin-bottom: 10px;"><table class="styled-table" style="font-size: 11pt;"><thead><tr style="background-color:#0b1f8c; color:#fff; font-weight:bold;"><th>Tháng chạy MKT</th><th>Dự án</th><th>Ngân sách MKT</th><th>Số tiền được tạm ứng</th></tr></thead><tbody>${rowsHtml}<tr style="background:#f4f6f8; font-weight:bold;"><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền tạm ứng MKT lần 1 (${phieu.advPercent||0}%)</td><td style="text-align:center !important; color:#0b1f8c; font-size: 12pt; padding: 4px;">${formatNumber(isTruyThu?0:totalAdvance)}</td></tr><tr><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền tạm ứng MKT lần 2</td><td style="padding: 4px;"></td></tr><tr style="font-weight:bold;"><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền còn lại</td><td style="text-align:center !important; color:#0b1f8c; font-size: 12pt; padding: 4px;">${formatNumber(isTruyThu?0:remaining)}</td></tr></tbody></table></div><table class="no-border" style="width: 100%; margin-bottom: 10px; font-size:11pt;"><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.3.</td><td style="text-align: left !important;">Số tiền tạm ứng kỳ này: <b>${formatNumber(isTruyThu?0:totalAdvance)} VNĐ</b><br><i style="font-size: 10.5pt;"></i></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important; padding-top: 5px !important;">1.4.</td><td style="text-align: left !important; padding-top: 5px !important;">Hình thức chi tạm ứng: Chuyển khoản. Thông tin số tài khoản nhận tạm ứng:<div style="padding-left: 15px; margin-top: 4px;">- Chủ tài khoản: <b>${escapeHtml(phieu.bankOwner||'')}</b><br>- Số tài khoản: <b>${escapeHtml(phieu.bankAccount||'')}</b><br>- Mở tại ngân hàng: <b>${escapeHtml(phieu.bankName||'')}</b></div></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important; padding-top: 5px !important;">1.5.</td><td style="text-align: justify !important; padding-top: 5px !important; line-height: 1.3;">Tôi/chúng tôi xin cam kết chạy đủ ngân sách trong thời gian hỗ trợ...</td></tr></table><p style="margin: 0 0 10px 35px; text-align: left !important; font-size:11pt;">Kính đề nghị Ban Lãnh đạo hỗ trợ và phê duyệt.<br>Trân trọng cảm ơn!</p>${getAdvanceSignatureHTML(phieu)}</div>`;
         });
         printHTMLNative(htmlString, 'portrait', 'Don_Tam_Ung_MKT_' + monthVal);
       } catch(e) { showLoading(false); alert("Lỗi xử lý dữ liệu in: " + e.message); }
@@ -3190,7 +3224,7 @@ body.dark-mode .dash-header-left img {
             
             let displayNS = "";
             let trStyle = "";
-            let prjDisplay = `<b>${ct.tenDuAn||''}</b>`;
+            let prjDisplay = `<b>${escapeHtml(ct.tenDuAn||'')}</b>`;
 
             if (isTruyThu) {
                 displayNS = `<s style="opacity:0.6">${formatNumber(ct.nganSachDeXuat)}</s>`;
@@ -3198,16 +3232,16 @@ body.dark-mode .dash-header-left img {
                 // Xử lý giao diện in cho dự án bị từ chối
                 displayNS = `<span style="color:red; font-weight:bold;">0đ (Từ chối)</span>`;
                 trStyle = `background-color: #fbeee6; color: #a93226;`;
-                prjDisplay = `<s>${ct.tenDuAn||''}</s><br><span style="font-size:9pt; color:#c0392b; font-weight:bold;">(Dự án đã bị loại)</span>`;
+                prjDisplay = `<s>${escapeHtml(ct.tenDuAn||'')}</s><br><span style="font-size:9pt; color:#c0392b; font-weight:bold;">(Dự án đã bị loại)</span>`;
             } else {
                 displayNS = formatNumber(valNS);
             }
 
-            rowsHtml += `<tr style="${trStyle}"><td>${index+1}</td><td>${prjDisplay}</td><td style="color:#c00000; font-weight:bold;">${displayNS}</td><td>${ct.start||''}</td><td>${ct.end||''}</td><td>${ct.kpi || ''}</td><td>${ct.channel || ''}</td><td>${ct.phone || ''}</td><td>${ct.account || ''}</td><td></td></tr>`; 
+            rowsHtml += `<tr style="${trStyle}"><td>${index+1}</td><td>${prjDisplay}</td><td style="color:#c00000; font-weight:bold;">${displayNS}</td><td>${escapeHtml(ct.start||'')}</td><td>${escapeHtml(ct.end||'')}</td><td>${escapeHtml(ct.kpi || '')}</td><td>${escapeHtml(ct.channel || '')}</td><td>${escapeHtml(ct.phone || '')}</td><td>${escapeHtml(ct.account || '')}</td><td></td></tr>`; 
           });
           let titlePrefix = isTruyThu ? `<span style="color:red; font-size:14pt;">(ĐÃ BỊ TRUY THU GÓI)</span><br>` : '';
 
-          htmlString += `<div class="${i < filteredData.length - 1 ? 'page-break' : ''}" style="width: 100%; box-sizing: border-box; line-height: 1.2;"><table class="no-border" style="width: 100%; margin-bottom: 5px;"><tr><td style="width: 45%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt; color: #0b1f8c;">CÔNG TY CP PHÁT TRIỂN DỊCH VỤ<br>VÀ ĐỊA ỐC AN VIỆT HOMES</td><td style="width: 55%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br>Độc lập - Tự do - Hạnh Phúc<hr style="width: 50%; border-top: 1px solid #000; margin: 4px auto;"></td></tr></table><div style="text-align: right; font-style: italic; font-size: 11pt; margin-bottom: 15px; margin-right: 15px;">${dateStr}</div><div style="text-align:center; font-size: 16pt; font-weight: bold; margin-bottom: 8px; color:#0b1f8c;">${titlePrefix}ĐỀ XUẤT CHIẾN DỊCH MARKETING</div><p style="text-align:center; font-size: 11pt; font-style: italic; margin-top: 0; margin-bottom: 20px;">Mã phiếu: <b>${phieu.idPhieu||''}</b></p>${formInfoHtml}<div style="font-weight: bold; font-size: 11pt; margin-bottom: 8px; text-align: left;">Nội dung đề xuất chiến dịch Marketing</div><div class="rounded-wrapper"><table class="styled-table"><thead><tr style="background-color:#0b1f8c; color:#fff; font-weight:bold;"><th rowspan="2">STT</th><th rowspan="2">Dự án</th><th colspan="4">Thông tin chiến dịch Marketing đăng ký</th><th rowspan="2">Kênh chạy</th><th rowspan="2">Số điện thoại<br>đăng ký</th><th rowspan="2">Tài khoản<br>chạy QC</th><th rowspan="2">BLĐ<br>Duyệt</th></tr><tr style="background-color:#0b1f8c; color:#fff; font-weight:bold;"><th>Ngân sách</th><th>Bắt đầu</th><th>Kết thúc</th><th>KPI</th></tr></thead><tbody>${rowsHtml}</tbody><tr style="background:#f4f6f8; font-weight:bold;"><td colspan="2" style="text-align:right !important;">TỔNG CỘNG</td><td style="color:#fff; background:#0b1f8c; font-size:13pt;">${formatNumber(tongTien)}</td><td colspan="7"></td></tr></table></div>${getProposalSignatureHTML(phieu)}</div>`;
+          htmlString += `<div class="${i < filteredData.length - 1 ? 'page-break' : ''}" style="width: 100%; box-sizing: border-box; line-height: 1.2;"><table class="no-border" style="width: 100%; margin-bottom: 5px;"><tr><td style="width: 45%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt; color: #0b1f8c;">CÔNG TY CP PHÁT TRIỂN DỊCH VỤ<br>VÀ ĐỊA ỐC AN VIỆT HOMES</td><td style="width: 55%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br>Độc lập - Tự do - Hạnh Phúc<hr style="width: 50%; border-top: 1px solid #000; margin: 4px auto;"></td></tr></table><div style="text-align: right; font-style: italic; font-size: 11pt; margin-bottom: 15px; margin-right: 15px;">${dateStr}</div><div style="text-align:center; font-size: 16pt; font-weight: bold; margin-bottom: 8px; color:#0b1f8c;">${titlePrefix}ĐỀ XUẤT CHIẾN DỊCH MARKETING</div><p style="text-align:center; font-size: 11pt; font-style: italic; margin-top: 0; margin-bottom: 20px;">Mã phiếu: <b>${escapeHtml(phieu.idPhieu||'')}</b></p>${formInfoHtml}<div style="font-weight: bold; font-size: 11pt; margin-bottom: 8px; text-align: left;">Nội dung đề xuất chiến dịch Marketing</div><div class="rounded-wrapper"><table class="styled-table"><thead><tr style="background-color:#0b1f8c; color:#fff; font-weight:bold;"><th rowspan="2">STT</th><th rowspan="2">Dự án</th><th colspan="4">Thông tin chiến dịch Marketing đăng ký</th><th rowspan="2">Kênh chạy</th><th rowspan="2">Số điện thoại<br>đăng ký</th><th rowspan="2">Tài khoản<br>chạy QC</th><th rowspan="2">BLĐ<br>Duyệt</th></tr><tr style="background-color:#0b1f8c; color:#fff; font-weight:bold;"><th>Ngân sách</th><th>Bắt đầu</th><th>Kết thúc</th><th>KPI</th></tr></thead><tbody>${rowsHtml}</tbody><tr style="background:#f4f6f8; font-weight:bold;"><td colspan="2" style="text-align:right !important;">TỔNG CỘNG</td><td style="color:#fff; background:#0b1f8c; font-size:13pt;">${formatNumber(tongTien)}</td><td colspan="7"></td></tr></table></div>${getProposalSignatureHTML(phieu)}</div>`;
         });
         printHTMLNative(htmlString, 'landscape', 'Ban_Duyet_MKT_Tuy_Chon');
       } catch(e) { showLoading(false); alert("Lỗi xử lý dữ liệu in: " + e.message); }
@@ -3236,132 +3270,264 @@ body.dark-mode .dash-header-left img {
             let advanceAmt = Math.round(valNS * Number(phieu.advPercent||0) / 100); 
             let displayBdg = isTruyThu ? `<s style="opacity:0.6">${formatNumber(valNS)}</s>` : formatNumber(valNS);
             let displayAdv = isTruyThu ? `<s style="opacity:0.6">${formatNumber(advanceAmt)}</s>` : formatNumber(advanceAmt);
-            rowsHtml += `<tr><td>Tháng ${mThang}</td><td><b>${ct.tenDuAn||''}</b></td><td style="color:#c00000; font-weight:bold;">${displayBdg}</td><td style="color:#c00000; font-weight:bold;">${displayAdv}</td></tr>`; 
+            rowsHtml += `<tr><td>Tháng ${mThang}</td><td><b>${escapeHtml(ct.tenDuAn||'')}</b></td><td style="color:#c00000; font-weight:bold;">${displayBdg}</td><td style="color:#c00000; font-weight:bold;">${displayAdv}</td></tr>`; 
           });
           let totalAdvance = Math.round(totalDuyet * Number(phieu.advPercent||0) / 100); let remaining = totalDuyet - totalAdvance;
           let titlePrefix = isTruyThu ? `<span style="color:red; font-size:14pt;">(ĐÃ TRUY THU LẠI TIỀN)</span><br>` : '';
 
-          htmlString += `<div class="${i < filteredData.length - 1 ? 'page-break' : ''}" style="width: 100%; box-sizing: border-box; line-height: 1.25;"><table class="no-border" style="width: 100%; margin-bottom: 5px;"><tr><td style="width: 45%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt; color: #0b1f8c;">CÔNG TY CP PHÁT TRIỂN DỊCH VỤ<br>VÀ ĐỊA ỐC AN VIỆT HOMES</td><td style="width: 55%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br>Độc lập - Tự do - Hạnh Phúc<hr style="width: 50%; border-top: 1.5px solid #000; margin: 4px auto;"></td></tr></table><div style="text-align: right; font-style: italic; font-size: 11pt; margin-bottom: 15px; margin-right: 15px;">${dateStr}</div><div style="text-align: center; font-size: 16pt; font-weight: bold; margin-bottom: 8px; color:#0b1f8c;">${titlePrefix}ĐƠN XIN TẠM ỨNG MARKETING</div><p style="margin: 5px 0; text-align: left !important; font-size: 11pt;"><u>Kính gửi:</u> <b>Ban Lãnh Đạo Công ty Cổ phần Phát triển Dịch vụ và Địa ốc An Việt Homes</b></p><div style="text-align: justify; margin: 8px 0; font-size: 11pt; line-height: 1.3;"><span style="display:inline-block; width: 30px;"></span>Tôi tên là: <b>${repName}</b>. Có mã nhân viên là: <b>${repMnv}</b>,<br>đại diện nhóm: <b>${phieu.tenNhom||''}</b> thuộc phòng kinh doanh: <b>${phong} - Khối ${khoi}</b>.<br>Làm đơn xin tạm ứng khoản chi phí hỗ trợ Marketing (“MKT”) với các nội dung sau đây:</div><table class="no-border" style="width: 100%; margin-bottom: 10px; font-size:11pt;"><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.1.</td><td style="text-align: left !important;">Tạm ứng cho cá nhân/nhóm: <b>Nhóm ${phieu.tenNhom||''}</b></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.2.</td><td style="text-align: left !important;">Nội dung tạm ứng: <b>Tạm ứng marketing dự án ${prjNames.join(', ')}</b></td></tr></table><div class="rounded-wrapper" style="margin-bottom: 10px;"><table class="styled-table" style="font-size: 11pt;"><thead><tr style="background-color:#0b1f8c; color:#fff; font-weight:bold;"><th>Tháng chạy MKT</th><th>Dự án</th><th>Ngân sách MKT</th><th>Số tiền được tạm ứng</th></tr></thead><tbody>${rowsHtml}<tr style="background:#f4f6f8; font-weight:bold;"><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền tạm ứng MKT lần 1 (${phieu.advPercent||0}%)</td><td style="text-align:center !important; color:#0b1f8c; font-size: 12pt; padding: 4px;">${formatNumber(isTruyThu?0:totalAdvance)}</td></tr><tr><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền tạm ứng MKT lần 2</td><td style="padding: 4px;"></td></tr><tr style="font-weight:bold;"><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền còn lại</td><td style="text-align:center !important; color:#0b1f8c; font-size: 12pt; padding: 4px;">${formatNumber(isTruyThu?0:remaining)}</td></tr></tbody></table></div><table class="no-border" style="width: 100%; margin-bottom: 10px; font-size:11pt;"><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.3.</td><td style="text-align: left !important;">Số tiền tạm ứng kỳ này: <b>${formatNumber(isTruyThu?0:totalAdvance)} VNĐ</b><br><i style="font-size: 10.5pt;"></i></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important; padding-top: 5px !important;">1.4.</td><td style="text-align: left !important; padding-top: 5px !important;">Hình thức chi tạm ứng: Chuyển khoản. Thông tin số tài khoản nhận tạm ứng:<div style="padding-left: 15px; margin-top: 4px;">- Chủ tài khoản: <b>${phieu.bankOwner||''}</b><br>- Số tài khoản: <b>${phieu.bankAccount||''}</b><br>- Mở tại ngân hàng: <b>${phieu.bankName||''}</b></div></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important; padding-top: 5px !important;">1.5.</td><td style="text-align: justify !important; padding-top: 5px !important; line-height: 1.3;">Tôi/chúng tôi xin cam kết chạy đủ ngân sách trong thời gian hỗ trợ, nếu số tiền tôi/chúng tôi tạm ứng vượt quá số tiền được hỗ trợ marketing, tôi/chúng đồng ý cho Công ty khấu trừ phần chênh lệch đó vào lương, Hoa hồng và Thưởng từ các Giao dịch khác mà tôi/chúng tôi có tại Công ty. Trường hợp không đủ khấu trừ, tôi/chúng tôi hoàn toàn đồng ý mọi phương án xử lý từ Ban Lãnh đạo Công ty.</td></tr></table><p style="margin: 0 0 10px 35px; text-align: left !important; font-size:11pt;">Kính đề nghị Ban Lãnh đạo hỗ trợ và phê duyệt.<br>Trân trọng cảm ơn!</p>${getAdvanceSignatureHTML(phieu)}</div>`;
+          htmlString += `<div class="${i < filteredData.length - 1 ? 'page-break' : ''}" style="width: 100%; box-sizing: border-box; line-height: 1.25;"><table class="no-border" style="width: 100%; margin-bottom: 5px;"><tr><td style="width: 45%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt; color: #0b1f8c;">CÔNG TY CP PHÁT TRIỂN DỊCH VỤ<br>VÀ ĐỊA ỐC AN VIỆT HOMES</td><td style="width: 55%; text-align: center !important; vertical-align: top; font-weight: bold; font-size: 11pt;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br>Độc lập - Tự do - Hạnh Phúc<hr style="width: 50%; border-top: 1.5px solid #000; margin: 4px auto;"></td></tr></table><div style="text-align: right; font-style: italic; font-size: 11pt; margin-bottom: 15px; margin-right: 15px;">${dateStr}</div><div style="text-align: center; font-size: 16pt; font-weight: bold; margin-bottom: 8px; color:#0b1f8c;">${titlePrefix}ĐƠN XIN TẠM ỨNG MARKETING</div><p style="margin: 5px 0; text-align: left !important; font-size: 11pt;"><u>Kính gửi:</u> <b>Ban Lãnh Đạo Công ty Cổ phần Phát triển Dịch vụ và Địa ốc An Việt Homes</b></p><div style="text-align: justify; margin: 8px 0; font-size: 11pt; line-height: 1.3;"><span style="display:inline-block; width: 30px;"></span>Tôi tên là: <b>${escapeHtml(repName)}</b>. Có mã nhân viên là: <b>${escapeHtml(repMnv)}</b>,<br>đại diện nhóm: <b>${escapeHtml(phieu.tenNhom||'')}</b> thuộc phòng kinh doanh: <b>${escapeHtml(phong)} - Khối ${escapeHtml(khoi)}</b>.<br>Làm đơn xin tạm ứng khoản chi phí hỗ trợ Marketing (“MKT”) với các nội dung sau đây:</div><table class="no-border" style="width: 100%; margin-bottom: 10px; font-size:11pt;"><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.1.</td><td style="text-align: left !important;">Tạm ứng cho cá nhân/nhóm: <b>Nhóm ${escapeHtml(phieu.tenNhom||'')}</b></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.2.</td><td style="text-align: left !important;">Nội dung tạm ứng: <b>Tạm ứng marketing dự án ${escapeHtml(prjNames.join(', '))}</b></td></tr></table><div class="rounded-wrapper" style="margin-bottom: 10px;"><table class="styled-table" style="font-size: 11pt;"><thead><tr style="background-color:#0b1f8c; color:#fff; font-weight:bold;"><th>Tháng chạy MKT</th><th>Dự án</th><th>Ngân sách MKT</th><th>Số tiền được tạm ứng</th></tr></thead><tbody>${rowsHtml}<tr style="background:#f4f6f8; font-weight:bold;"><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền tạm ứng MKT lần 1 (${phieu.advPercent||0}%)</td><td style="text-align:center !important; color:#0b1f8c; font-size: 12pt; padding: 4px;">${formatNumber(isTruyThu?0:totalAdvance)}</td></tr><tr><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền tạm ứng MKT lần 2</td><td style="padding: 4px;"></td></tr><tr style="font-weight:bold;"><td colspan="3" style="text-align: left !important; padding: 4px;">Số tiền còn lại</td><td style="text-align:center !important; color:#0b1f8c; font-size: 12pt; padding: 4px;">${formatNumber(isTruyThu?0:remaining)}</td></tr></tbody></table></div><table class="no-border" style="width: 100%; margin-bottom: 10px; font-size:11pt;"><tr><td style="width: 35px; vertical-align: top; text-align: left !important;">1.3.</td><td style="text-align: left !important;">Số tiền tạm ứng kỳ này: <b>${formatNumber(isTruyThu?0:totalAdvance)} VNĐ</b><br><i style="font-size: 10.5pt;"></i></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important; padding-top: 5px !important;">1.4.</td><td style="text-align: left !important; padding-top: 5px !important;">Hình thức chi tạm ứng: Chuyển khoản. Thông tin số tài khoản nhận tạm ứng:<div style="padding-left: 15px; margin-top: 4px;">- Chủ tài khoản: <b>${escapeHtml(phieu.bankOwner||'')}</b><br>- Số tài khoản: <b>${escapeHtml(phieu.bankAccount||'')}</b><br>- Mở tại ngân hàng: <b>${escapeHtml(phieu.bankName||'')}</b></div></td></tr><tr><td style="width: 35px; vertical-align: top; text-align: left !important; padding-top: 5px !important;">1.5.</td><td style="text-align: justify !important; padding-top: 5px !important; line-height: 1.3;">Tôi/chúng tôi xin cam kết chạy đủ ngân sách trong thời gian hỗ trợ...</td></tr></table><p style="margin: 0 0 10px 35px; text-align: left !important; font-size:11pt;">Kính đề nghị Ban Lãnh đạo hỗ trợ và phê duyệt.<br>Trân trọng cảm ơn!</p>${getAdvanceSignatureHTML(phieu)}</div>`;
         });
         printHTMLNative(htmlString, 'portrait', 'Don_Tam_Ung_MKT_Tuy_Chon');
       } catch(e) { showLoading(false); alert("Lỗi xử lý dữ liệu in: " + e.message); }
     }
 
-    function exportToTracking() {
-        let url = document.getElementById('trackingUrl').value.trim();
-        let syncMonth = document.getElementById('syncTrackingMonth').value;
+    function toggleGroupCbs(cbElement, level, id) {
+        let isChecked = cbElement.checked;
+        let currentTable = cbElement.closest('table');
+        if (!currentTable) return;
+
+        let childSelector = `.cb-print-item[data-${level}="${id}"]`;
+        let childCbs = currentTable.querySelectorAll(childSelector);
         
-        if (!url) { alert("Vui lòng dán đường link Google Sheet Theo dõi vào ô trống!"); return; }
-        if (!syncMonth) { alert("Vui lòng chọn Tháng/Năm muốn đồng bộ dữ liệu!"); return; }
+        childCbs.forEach(child => {
+            let tr = child.closest('tr');
+            if (tr && tr.style.display !== 'none') child.checked = isChecked;
+        });
+
+        if (level === 'khoi') {
+            currentTable.querySelectorAll(`.cb-group-phong[data-parent-khoi="${id}"], .cb-group-duan[data-parent-khoi="${id}"]`).forEach(c => c.checked = isChecked);
+        } else if (level === 'phong') {
+            currentTable.querySelectorAll(`.cb-group-duan[data-parent-phong="${id}"]`).forEach(c => c.checked = isChecked);
+        }
+    }
+
+function exportToTracking() {
+      try {
+        const url = document.getElementById('trackingUrl').value.trim(); 
+        if(!url) { alert("Vui lòng dán link Google Sheet để đồng bộ!"); return; }
+
+        // 1. Lấy tháng/năm từ ô chọn (mặc định tháng hiện tại nếu chưa chọn)
+        const monthInput = document.getElementById('syncTrackingMonth');
+        let selectedVal = monthInput ? monthInput.value : '';
+        if (!selectedVal) {
+          const now = new Date();
+          selectedVal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+          if (monthInput) monthInput.value = selectedVal;
+        }
+        const [yearStr, monthStr] = selectedVal.split('-');
+        const targetYear = parseInt(yearStr, 10);
+        const targetMonth = parseInt(monthStr, 10);
+        const monthLabel = `${monthStr}/${yearStr}`;
+
+        // 2. Lọc các mục thuộc đúng tháng/năm đã chọn trong bldItemsArray
+        let filteredItems = bldItemsArray.filter(item => {
+          const ctData = (item.phieuObj.chiTiet || []).find(c => c.idDong === item.idDong);
+          const fallback = item.phieuObj.ngayTao || item.ngayTao;
+          const [start, end] = campaignEndpoints(ctData, fallback);
+          const date = start || end || campaignFallbackDate(fallback);
+          return !!date && date.year === targetYear && date.month === targetMonth;
+        });
+
+        let loadingMsg = filteredItems.length > 0
+          ? `Đang chuyển ${filteredItems.length} mục của Tháng ${monthLabel}, vui lòng chờ khoảng 5 giây...`
+          : `Đang truy xuất dữ liệu Tháng ${monthLabel} từ Database MKT để đồng bộ...`;
+        showLoading(true, "ĐANG ĐỒNG BỘ...", loadingMsg);
         
-        showLoading(true, "ĐANG ĐỒNG BỘ DỮ LIỆU...", "Hệ thống đang lọc gói theo tháng và đẩy sang Google Sheet...");
-        
-        callAPI("syncToTrackingSheet", { sheetUrl: url, targetMonth: syncMonth }, function(res) {
+        let exportData = filteredItems.map(item => {
+            let rawTv = item.phieuObj.thanhVien || "";
+            let isGoiTong = String(item.phieuObj.tenNhom || "").includes('[GÓI TỔNG]');
+            let sheetText = rawTv;
+            
+            if (isGoiTong) {
+                let groups = rawTv.split('\n');
+                let formattedGroups = groups.map(g => {
+                    let match = g.match(/\[(.*?)\]\s*(.*)/);
+                    if (match) {
+                        let groupName = match[1].trim().toUpperCase(); 
+                        let members = match[2].split(',').filter(m => m.trim() !== '').map(m => "   • " + m.trim());
+                        return `[${groupName}]\n${members.join('\n')}`;
+                    }
+                    return g;
+                });
+                sheetText = formattedGroups.join('\n\n'); 
+            } else {
+                sheetText = rawTv.split(',').filter(m => m.trim() !== '').map(m => "• " + m.trim()).join('\n');
+            }
+
+            // --- PHẦN THÊM MỚI: Lấy thời gian chạy & tên nhóm ---
+            let ctData = (item.phieuObj.chiTiet || []).find(c => c.idDong === item.idDong);
+            let timeStr = ctData ? `${ctData.start || '...'} - ${ctData.end || ctData.ketThuc || '...'}` : '';
+
+            return {
+                idPhieu: item.idPhieu, tenDuAn: item.tenDuAn, khoi: item.khoi, phong: item.phong,
+                tenNhom: item.phieuObj.tenNhom || "",
+                thoiGian: timeStr,
+                thanhVien: sheetText, nsDeXuat: item.nsDeXuat, nsDuyet: item.nsDuyet, ghiChu: item.ghiChu,
+                trangThai: item.trangThai, isTruyThu: item.phieuObj.isTruyThu === true, 
+                isKpiDacBiet: item.phieuObj.isKpiDacBiet === true, advPercent: Number(item.phieuObj.advPercent || 0),
+                trangThaiTU: item.phieuObj.trangThaiTU
+            };
+        });
+
+        callAPI("exportTracking", { 
+            data: JSON.stringify({ 
+                url: url, 
+                month: targetMonth, 
+                year: targetYear, 
+                monthYear: monthLabel,
+                items: exportData 
+            }) 
+        }, function(res) {
             showLoading(false);
             if (res && res.success) {
                 alert(res.message);
             } else {
-                alert("Lỗi đồng bộ: " + (res ? res.message : "Chưa có phản hồi từ máy chủ"));
+                alert("Lỗi máy chủ khi đồng bộ: " + (res ? res.message : "Chưa rõ"));
             }
         });
+
+      } catch(e) { showLoading(false); alert("Lỗi cục bộ: " + e.message); }
     }
 
-    function toggleGroupCbs(masterCb, level, targetId) {
-        let isChecked = masterCb.checked;
-        if (level === 'khoi') {
-            document.querySelectorAll(`.cb-group-phong[data-parent-khoi="${targetId}"]`).forEach(cb => cb.checked = isChecked);
-            document.querySelectorAll(`.cb-group-duan[data-parent-khoi="${targetId}"]`).forEach(cb => cb.checked = isChecked);
-            document.querySelectorAll(`.cb-print-item[data-khoi="${targetId}"]`).forEach(cb => cb.checked = isChecked);
-        } else if (level === 'phong') {
-            document.querySelectorAll(`.cb-group-duan[data-parent-phong="${targetId}"]`).forEach(cb => cb.checked = isChecked);
-            document.querySelectorAll(`.cb-print-item[data-phong="${targetId}"]`).forEach(cb => cb.checked = isChecked);
-        } else if (level === 'duan') {
-            document.querySelectorAll(`.cb-print-item[data-duan="${targetId}"]`).forEach(cb => cb.checked = isChecked);
-        }
-    }
+    (function initSyncMonthPicker() {
+  const monthInput = document.getElementById('syncTrackingMonth');
+  if (monthInput && !monthInput.value) {
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    monthInput.value = `${yyyy}-${mm}`;
+  }
+})();
+  </script>
 
-    // --- BỘ LÁ CHẮN BẢO MẬT ---
+<script>
     document.addEventListener('contextmenu', event => event.preventDefault());
-    document.onkeydown = function(e) {
-        if (e.keyCode == 123) { return false; }
-        if (e.ctrlKey && e.shiftKey && e.keyCode == 'I'.charCodeAt(0)) { return false; }
-        if (e.ctrlKey && e.shiftKey && e.keyCode == 'J'.charCodeAt(0)) { return false; }
-        if (e.ctrlKey && e.keyCode == 'U'.charCodeAt(0)) { return false; }
-        if (e.ctrlKey && e.keyCode == 'S'.charCodeAt(0)) { return false; }
-        if (e.ctrlKey && e.keyCode == 'C'.charCodeAt(0)) { 
-            let activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
-            if (activeTag !== 'input' && activeTag !== 'textarea') { return false; }
-        }
-    };
-    setInterval(function() {
-        const before = new Date().getTime();
-        debugger;
-        const after = new Date().getTime();
-        if (after - before > 100) {
-            document.body.innerHTML = "<h1 style='color:red; text-align:center; margin-top:20%; font-family:Arial;'>HỆ THỐNG BẢO MẬT: PHÁT HIỆN CAN THIỆP MÃ NGUỒN!</h1>";
-        }
-    }, 1000);
-
-    // --- LOGIC CHUYỂN ĐỔI SÁNG / TỐI ---
-    function toggleDarkMode() {
-      const isDark = document.getElementById('darkModeToggle').checked;
-      if (isDark) {
-        document.body.classList.add('dark-mode');
-        localStorage.setItem('avh_theme', 'dark');
-      } else {
-        document.body.classList.remove('dark-mode');
-        localStorage.setItem('avh_theme', 'light');
-      }
-    }
-
-    // Tự động khôi phục trạng thái giao diện khi load trang
-    document.addEventListener("DOMContentLoaded", function() {
-      const savedTheme = localStorage.getItem('avh_theme');
-      const toggleBtn = document.getElementById('darkModeToggle');
-      if (savedTheme === 'dark') {
-        document.body.classList.add('dark-mode');
-        if (toggleBtn) toggleBtn.checked = true;
-      }
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'F12' || e.keyCode === 123 ||
+        (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'i' || e.keyCode === 73)) || 
+        (e.ctrlKey && e.shiftKey && (e.key === 'J' || e.key === 'j' || e.keyCode === 74)) || 
+        (e.ctrlKey && (e.key === 'U' || e.key === 'u' || e.keyCode === 85))
+      ) { e.preventDefault(); return false; }
     });
 
-    function formatAndRecalc(input, idPhieu) {
-        formatCurrencyAdmin(input); // Hàm gốc format số và tính tổng bảng
-        
-        // Tính tổng tiền duyệt hiện tại của toàn bộ phiếu này trên giao diện
-        let totalDuyetPhieu = 0;
-        document.querySelectorAll(`tr[data-id-phieu="${idPhieu}"] .bld-budget`).forEach(inp => {
-            totalDuyetPhieu += parseNumber(inp.value);
-        });
+    setInterval(function() {
+      let before = new Date().getTime();
+      debugger; 
+      let after = new Date().getTime();
+      
+      if (after - before > 100) {
+          document.body.innerHTML = `
+            <div style="display:flex; height:100vh; width:100vw; background:#222; color:red; align-items:center; justify-content:center; font-family:sans-serif; flex-direction:column;">
+                <h1 style="font-size: 3rem;">⚠️ CẢNH BÁO BẢO MẬT</h1><h2>Phát hiện hành vi can thiệp hệ thống trái phép.</h2><p>Hệ thống đã tự động khóa kết nối của bạn.</p>
+            </div>
+          `;
+          window.globalData = null; window.API_URL = null;
+          setTimeout(() => { window.location.replace("about:blank"); }, 3000);
+      }
+    }, 1000); 
+  </script>
 
-        // Tìm thông tin phiếu để lấy tỷ lệ % tạm ứng
-        let phieu = globalData.find(p => p.idPhieu === idPhieu);
-        if (phieu) {
-            let advPct = Number(phieu.advPercent || 0);
-            let newAdvAmt = Math.round(totalDuyetPhieu * advPct / 100);
-            
-            // Cập nhật số tiền tạm ứng ngay trên màn hình nếu đang ở góc nhìn PTGĐ
-            document.querySelectorAll(`.adv-realtime-${idPhieu}`).forEach(span => {
-                span.innerText = formatNumber(newAdvAmt);
-            });
+<script>
+    function toggleDarkMode() {
+        const isDark = document.getElementById('darkModeToggle').checked;
+        if (isDark) {
+            document.body.classList.add('dark-mode');
+            localStorage.setItem('avh_theme', 'dark');
+        } else {
+            document.body.classList.remove('dark-mode');
+            localStorage.setItem('avh_theme', 'light');
         }
     }
 
+    document.addEventListener("DOMContentLoaded", function() {
+        if (localStorage.getItem('avh_theme') === 'dark') {
+            document.body.classList.add('dark-mode');
+            const toggle = document.getElementById('darkModeToggle');
+            if(toggle) toggle.checked = true;
+        }
+    });
+
     function rejectSingleProjectUI(idDong, btn) {
-        if(!confirm("Bạn có chắc chắn muốn LOẠI BỎ dự án này khỏi đơn đề xuất?\n(Các dự án khác trong cùng đơn vẫn sẽ được giữ nguyên và duyệt bình thường)")) return;
-        let origText = btn.innerText;
-        btn.innerText = "Đang xử lý...";
+        if(!confirm("Bạn có chắc chắn muốn TỪ CHỐI RIÊNG dự án này?\n\nLưu ý: Các dự án khác trong đơn vẫn sẽ được giữ nguyên. Sau khi loại bỏ xong, bạn cần bấm nút 'Duyệt Đơn' ở dự án còn lại để đẩy đơn đi tiếp.")) return;
+        
+        let originalText = btn.innerText;
+        btn.innerText = "Đang xử lý..."; 
         btn.disabled = true;
-        callAPI("rejectSingleProject", { idDong: idDong }, function(res) {
+        
+        // Lấy ghi chú hiện tại để không ghi đè thành câu thông báo loại bỏ (tránh lỗi gộp ô ghi chú)
+        let tr = btn.closest('tr');
+        let noteInput = tr.querySelector('.bld-note');
+        let currentNote = noteInput ? noteInput.value : (globalData.flatMap(p=>p.chiTiet||[]).find(c=>c.idDong===idDong)?.ghiChuBLD||'');
+        
+        // Gửi lệnh set ngân sách bằng 0 lên Data (Giữ nguyên ghi chú cũ)
+        callAPI("bldApprove", { data: JSON.stringify({ isFinalApprove: false, items: [{idDong: idDong, nganSachDuyet: 0, ghiChuBLD: currentNote}] }) }, function(res) { 
             if (res && res.success) {
-                alert("Đã loại bỏ dự án thành công!");
-                simulateRole(currentViewRole); // Tải lại bảng để cập nhật số liệu mới
-            } else {
-                btn.innerText = origText;
-                btn.disabled = false;
-                alert("Lỗi: " + (res ? res.message : "Chưa có phản hồi từ máy chủ"));
+                tr.style.opacity = "0.55";
+                tr.style.backgroundColor = "#ffebee";
+                btn.innerText = "Đã loại bỏ";
+                btn.style.background = "#95a5a6";
+                
+                let siblings = tr.querySelectorAll('.btn-approve, .btn-reject');
+                siblings.forEach(el => {
+                    if (el !== btn) el.style.display = 'none';
+                });
+
+                let targetPhieu = globalData.find(p => p.chiTiet && p.chiTiet.some(c => c.idDong === idDong));
+                if (targetPhieu) {
+                    let ct = targetPhieu.chiTiet.find(c => c.idDong === idDong);
+                    if (ct) ct.nganSachDuyet = 0;
+                }
+                (bldItemsArray || []).filter(item => item.idDong === idDong).forEach(item => { item.nsDuyet = 0; });
+                tr.dataset.nsduyet = '0';
+                const budgetInput = tr.querySelector('.bld-budget');
+                if (budgetInput) budgetInput.value = '0';
+                tr.querySelectorAll('[data-adv-project]').forEach(cell => { cell.innerText = '0'; });
+                recalcBLDSummary();
+            } else { 
+                alert("Lỗi máy chủ: " + (res ? res.message : "Chưa rõ")); 
+                btn.innerText = originalText; 
+                btn.disabled = false; 
             }
         });
     }
-  </script>
+
+    function formatAndRecalc(input, idPhieu) {
+        let val = input.value.replace(/\D/g, '');
+        if (val !== '') input.value = formatNumber(val);
+
+        let rawVal = Number(val) || 0;
+        let idDong = input.getAttribute('data-id-dong');
+
+        let targetPhieu = globalData.find(p => p.idPhieu === idPhieu);
+        if (targetPhieu) {
+            let ct = (targetPhieu.chiTiet || []).find(c => c.idDong === idDong);
+            if (ct) ct.nganSachDuyet = rawVal;
+
+            // Each table row represents one project, not the entire proposal.
+            document.querySelectorAll('[data-adv-project]').forEach(cell => {
+                if (cell.getAttribute('data-adv-project') !== idDong || !ct) return;
+                cell.innerText = formatNumber(approvedItemAdvance({ nsDuyet: ct.nganSachDuyet, phieuObj: targetPhieu }));
+            });
+        }
+        if (typeof recalcBLDSummary === 'function') recalcBLDSummary();
+    }
+
+    function rejectProjectInRow(btn, defaultDeXuat) {
+        let container = btn.closest('div');
+        let inputBdg = container ? container.querySelector('.bld-budget') : null;
+        if (inputBdg) {
+            inputBdg.value = "0";
+            
+            // Kích hoạt tính toán Realtime (Cập nhật Tổng tiền và Tạm ứng) ngay khi bấm từ chối
+            let idPhieu = btn.closest('tr').getAttribute('data-id-phieu');
+            if (typeof formatAndRecalc === 'function') formatAndRecalc(inputBdg, idPhieu);
+            
+            recalcBLDSummary();
+            btn.innerText = "Đã từ chối";
+            btn.style.background = "#95a5a6";
+            btn.disabled = true;
+        }
+    }
+</script>
 </body>
 </html>
