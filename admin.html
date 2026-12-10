@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Cổng Quản Trị - An Việt Homes</title>
-<meta property="og:type" content="website" />
+  <meta property="og:type" content="website" />
   <meta property="og:site_name" content="An Việt Homes" />
   <meta property="og:title" content="Cổng Quản Trị - An Việt Homes" />
   <meta property="og:description" content="Cổng quản trị MKT - Web đăng ký gói marketing và đề nghị tạm ứng hàng tháng." />
@@ -16,7 +16,7 @@
   <meta name="twitter:title" content="Cổng Quản Trị - An Việt Homes" />
   <meta name="twitter:description" content="Cổng quản trị MKT - Web đăng ký gói marketing và đề nghị tạm ứng hàng tháng." />
   <meta name="twitter:image" content="https://dangkymkt.anviethomes.com.vn/thumb2.jpg" />
-  
+
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
@@ -1372,7 +1372,7 @@ body.dark-mode .dash-header-left img {
     <div class="liquid-orb orb-3"></div>
   </div>
 
-  <div class="loading-overlay" id="loadingOverlay"><div id="loadingMainText">ĐANG XỬ LÝ...</div><div id="loadingSubtext" style="font-size:14px; font-weight:500;">Vui lòng đợi trong giây lát</div></div>
+  <div class="loading-overlay" id="loadingOverlay"><div id="loadingMainText">ĐANG XỬ LÝ...</div><div id="loadingSubtext" style="font-size:14px; font-weight:500;">Vui lòng đợi trong giây lát</div><div id="dashboardRecovery" style="display:none;gap:10px;flex-wrap:wrap;justify-content:center;"><button type="button" class="btn-action btn-draft" onclick="simulateRole(currentViewRole || loggedInUser.role)">Thử tải lại bảng</button><button type="button" class="btn-action btn-reject" onclick="logout()">Đăng xuất</button></div></div>
 
   <div class="login-wrapper" id="loginScreen">
     <div class="login-header"><img src="logo.svg" alt="An Việt Homes" onerror="this.src='https://placehold.co/90x40/d4efff/0b1f8c?text=LOGO'"><h1>HỆ THỐNG PHÊ DUYỆT ĐỀ XUẤT MARKETING HÀNG THÁNG</h1></div>
@@ -1670,63 +1670,64 @@ body.dark-mode .dash-header-left img {
     let requestQueue = [];
     let isProcessingQueue = false;
 
+    // V5.6: bounded diagnostics, no payloads, credentials or response data.
+    function dashboardDiagnostic(event) {
+      const safe = {time:new Date().toISOString(), ...event};
+      console.info('[Dashboard V5.6]', safe);
+      try { const key='avh_dashboard_diagnostics'; let rows=JSON.parse(localStorage.getItem(key)||'[]');
+        if(!Array.isArray(rows)) rows=[];
+        rows=rows.filter(r=>Date.parse(r.time)>Date.now()-14*86400000);
+        rows.push(safe); localStorage.setItem(key,JSON.stringify(rows.slice(-100))); } catch(e) {}
+    }
     function processNextInQueue() {
-      const badge = document.getElementById('syncQueueBadge');
-      const countEl = document.getElementById('syncQueueCount');
-      
-      if (requestQueue.length === 0) {
-        isProcessingQueue = false;
-        if (badge) badge.style.display = 'none';
-        return;
-      }
-
-      isProcessingQueue = true;
-      if (badge && countEl) {
-        badge.style.display = 'inline-block';
-        countEl.innerText = requestQueue.length;
-      }
-
-      const task = requestQueue[0];
-
-      const controller = new AbortController();
-      const timeoutMs = task.payload.action === 'login' ? 120000 : task.payload.action === 'getDashboardData' ? 90000 : 370000;
-      const requestTimeout = setTimeout(() => controller.abort(), timeoutMs);
-      fetch(API_URL, {
-        signal: controller.signal,
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(task.payload)
-      })
-      .then(response => {if(!response.ok) throw new Error('HTTP '+response.status);return response.json();})
-      .then(result => {
-        clearTimeout(requestTimeout);
+      const badge=document.getElementById('syncQueueBadge'), countEl=document.getElementById('syncQueueCount');
+      if (!requestQueue.length) {isProcessingQueue=false;if(badge)badge.style.display='none';return;}
+      isProcessingQueue=true;
+      if(badge&&countEl){badge.style.display='inline-block';countEl.innerText=requestQueue.length;}
+      const task=requestQueue[0], action=task.payload.action, dashboard=action==='getDashboardData';
+      const attempt=(task.retryCount||0)+1;
+      const requestId=globalThis.crypto?.randomUUID?.() || ('req-'+Date.now()+'-'+Math.random().toString(36).slice(2));
+      const started=performance.now(), controller=new AbortController();
+      const timeoutMs=action==='login'?120000:dashboard?30000:370000;
+      const requestTimeout=setTimeout(()=>controller.abort(),timeoutMs);
+      const record=(status)=>{if(dashboard)dashboardDiagnostic({requestId,action,role:task.payload.role,attempt,status,durationMs:Math.round(performance.now()-started)});};
+      record('START');
+      const finish=result=>{
+        if(requestQueue[0]!==task)return;
         requestQueue.shift();
-        if(result && result.code==='AUTH_REQUIRED') {
+        if(result&&result.code==='AUTH_REQUIRED'){
           requestQueue=[];isProcessingQueue=false;
-          try { const saved=JSON.parse(localStorage.getItem('avh_admin_session')||'null'); if(!saved || saved.token===task.payload.token) localStorage.removeItem('avh_admin_session'); } catch(e) { localStorage.removeItem('avh_admin_session'); }
+          try{const saved=JSON.parse(localStorage.getItem('avh_admin_session')||'null');if(!saved||saved.token===task.payload.token)localStorage.removeItem('avh_admin_session');}catch(e){}
           alert(result.message);window.location.reload();return;
         }
-        if(result && result.auditWarning) alert(result.auditWarning);
-        try { if (typeof task.callback === 'function') task.callback(result); }
-        catch(callbackError) { console.error(callbackError); showLoading(false); alert('Lỗi xử lý giao diện: '+callbackError.message); }
+        if(result&&result.auditWarning)alert(result.auditWarning);
+        try{if(typeof task.callback==='function')task.callback(result);}catch(e){console.error(e);showLoading(false);alert('Lỗi xử lý giao diện: '+e.message);}
         processNextInQueue();
-      })
-      .catch(error => {
+      };
+      const retry=()=>{
+        if(!dashboard||attempt>=3||requestQueue[0]!==task)return false;
+        task.retryCount=attempt;
+        const delay=attempt===1?2000:5000;
+        showLoading(true,'ĐANG KẾT NỐI LẠI...', 'Tải bảng quản trị — lần '+(attempt+1)+'/3');
+        setTimeout(()=>{if(requestQueue[0]===task)processNextInQueue();},delay);
+        return true;
+      };
+      fetch(API_URL,{signal:controller.signal,method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...task.payload,requestId})})
+      .then(response=>{if(!response.ok){const e=new Error('HTTP '+response.status);e.httpStatus=response.status;throw e;}return response.json();})
+      .then(result=>{
         clearTimeout(requestTimeout);
-        const timedOut = controller.signal.aborted;
-        console.error("Lỗi gửi dữ liệu:", error);
-        if (!task.retryCount) task.retryCount = 0;
-        task.retryCount++;
-        if (!timedOut && ["getDashboardData"].includes(task.payload.action) && task.retryCount <= 1) {
-          setTimeout(processNextInQueue, 1000);
-        } else {
-          requestQueue.shift();
-          const action=task.payload.action;
-          const msg=action==='login' ? (timedOut?'Máy chủ chưa phản hồi đăng nhập sau 120 giây. Vui lòng thử lại hoặc kiểm tra Executions trong Apps Script.':'Không nhận được phản hồi đăng nhập hợp lệ. Kiểm tra kết nối và backend.') : action==='getDashboardData' ? (timedOut?'Tải dữ liệu quản trị vượt quá 90 giây. Phiên đăng nhập vẫn được giữ. Vui lòng tải lại trang.':'Không tải được dữ liệu quản trị. Phiên đăng nhập vẫn được giữ.') : 'Lỗi kết nối; chưa xác định máy chủ đã ghi dữ liệu hay chưa. Kiểm tra lại trước khi thao tác tiếp.';
-          showLoading(false);
-          try { if (typeof task.callback === 'function') task.callback({success:false,message:msg}); else alert(msg); } catch(e) { console.error(e); showLoading(false); alert(msg); }
-          processNextInQueue();
-        }
+        if(!result||typeof result.success!=='boolean')throw new Error('Invalid response');
+        record(result.success?'SUCCESS':result.code==='AUTH_REQUIRED'?'AUTH_REQUIRED':'API_ERROR');
+        // Retry only explicit transient server errors, never authentication/permission errors.
+        if(!result.success&&result.code==='SERVER_BUSY'&&retry())return;
+        finish(result);
+      }).catch(error=>{
+        clearTimeout(requestTimeout);
+        const timedOut=controller.signal.aborted;
+        record(timedOut?'TIMEOUT':error.httpStatus?'HTTP_'+error.httpStatus:'NETWORK_OR_RESPONSE_ERROR');
+        if((!error.httpStatus||[408,429,500,502,503,504].includes(error.httpStatus))&&retry())return;
+        const msg=dashboard?'Không tải được bảng quản trị sau '+attempt+' lần. Phiên đăng nhập vẫn được giữ. Mã yêu cầu: '+requestId:action==='login'?'Không nhận được phản hồi đăng nhập hợp lệ. Vui lòng thử lại.':'Lỗi kết nối; chưa xác định máy chủ đã ghi dữ liệu hay chưa. Kiểm tra lại trước khi thao tác tiếp.';
+        showLoading(false);finish({success:false,message:msg});
       });
     }
 
@@ -1746,7 +1747,8 @@ body.dark-mode .dash-header-left img {
     }
     
     function showLoading(show, mainText="ĐANG XỬ LÝ...", subText="Vui lòng đợi trong giây lát") { 
-      document.getElementById('loadingOverlay').style.display = show ? 'flex' : 'none'; 
+      document.getElementById('loadingOverlay').style.display = show ? 'flex' : 'none';
+      document.getElementById('dashboardRecovery').style.display = 'none'; 
       if (show) { document.getElementById('loadingMainText').innerText = mainText; document.getElementById('loadingSubtext').innerText = subText; }
     }
     
@@ -1825,8 +1827,20 @@ body.dark-mode .dash-header-left img {
       else if (tabName === 'report') { document.querySelector('.tab-btn[onclick="switchTab(\'report\')"]').classList.add('active'); document.getElementById('tabReport').classList.add('active'); renderReport(); }
     }
 
+    let dashboardLoadSequence = 0;
+    function dashboardFailure(stage, error, sequence) {
+      if (sequence !== dashboardLoadSequence) return;
+      console.error('[Dashboard V5.5]', stage, error);
+      // Keep the overlay blocking incomplete or stale tables, but offer recovery.
+      showLoading(true, 'KHÔNG TẢI ĐƯỢC BẢNG QUẢN TRỊ', stage + ': ' + (error?.message || String(error)));
+      document.getElementById('dashboardRecovery').style.display = 'flex';
+    }
+    function dashboardPaint() { return new Promise(resolve => setTimeout(resolve, 40)); }
     function simulateRole(role) {
-      currentViewRole = role; showLoading(true,"ĐANG TẢI DỮ LIỆU...","Đang tải bảng quản trị theo vai trò "+role);
+      const sequence = ++dashboardLoadSequence;
+      currentViewRole = role;
+      showLoading(true, 'ĐANG TẢI DỮ LIỆU (1/4)...', 'Đang nhận dữ liệu từ máy chủ — ' + role);
+      try {
       let isHighLevel = (role === 'MKT' || role === 'TPMKT' || role === 'BLD' || role === 'SUPER_ADMIN' || role === 'PTGD' || role === 'GDCN' || role === 'BLD_GDCN');
       
       let btnBulk = document.getElementById('btnBulkApproveAdv');
@@ -1847,17 +1861,34 @@ body.dark-mode .dash-header-left img {
       }
       const deptsString = JSON.stringify(depts);
       
-      callAPI("getDashboardData", { role: currentViewRole, departments: deptsString }, function(result) {
-        showLoading(false);
-        if (result && result.success) { 
-            globalData = result.data; 
-            if (result.gdkDict) { globalGdkDict = result.gdkDict; }
-            renderTableByRole(currentViewRole); 
-            renderAdvanceTableByRole(currentViewRole); 
-            if (isHighLevel) renderReport(); 
-            if (typeof applyGlobalSearch === 'function') applyGlobalSearch();
-        } else { alert(result?.message || 'Không tải được dữ liệu quản trị. Vui lòng tải lại trang.'); }
+      callAPI("getDashboardData", { role: role, departments: deptsString }, async function(result) {
+        if (sequence !== dashboardLoadSequence) return;
+        let stage = '1/4 — API tải dữ liệu';
+        try {
+          if (!result || !result.success) throw Error(result?.message || 'Không nhận được dữ liệu quản trị.');
+          if (!Array.isArray(result.data)) throw Error('Dữ liệu trả về không phải danh sách phiếu.');
+          globalData = result.data;
+          globalGdkDict = result.gdkDict || {};
+          stage = '2/4 — Bảng đề xuất';
+          showLoading(true,'ĐANG DỰNG BẢNG ĐỀ XUẤT (2/4)...', 'Vai trò ' + role + ' — ' + globalData.length + ' phiếu');
+          await dashboardPaint();
+          if (sequence !== dashboardLoadSequence) return;
+          { const started=performance.now(); renderTableByRole(role); dashboardDiagnostic({action:"renderDashboard",role,status:"PROPOSAL",durationMs:Math.round(performance.now()-started)}); }
+          stage = '3/4 — Bảng tạm ứng';
+          showLoading(true,'ĐANG DỰNG BẢNG TẠM ỨNG (3/4)...', 'Vai trò ' + role);
+          await dashboardPaint();
+          if (sequence !== dashboardLoadSequence) return;
+          { const started=performance.now(); renderAdvanceTableByRole(role); dashboardDiagnostic({action:"renderDashboard",role,status:"ADVANCE",durationMs:Math.round(performance.now()-started)}); }
+          stage = '4/4 — Báo cáo và bộ lọc';
+          showLoading(true,'ĐANG HOÀN THIỆN BÁO CÁO (4/4)...', 'Vai trò ' + role);
+          await dashboardPaint();
+          if (sequence !== dashboardLoadSequence) return;
+          { const started=performance.now(); if (isHighLevel) renderReport(true); dashboardDiagnostic({action:"renderDashboard",role,status:"REPORT",durationMs:Math.round(performance.now()-started)}); }
+          if (typeof applyGlobalSearch === 'function') applyGlobalSearch();
+          showLoading(false);
+        } catch (error) { dashboardFailure(stage, error, sequence); }
       });
+      } catch (error) { dashboardFailure('Khởi tạo giao diện', error, sequence); }
     }
 
     function applyGlobalSearch() {
@@ -1878,7 +1909,7 @@ body.dark-mode .dash-header-left img {
       tables.forEach(table => {
         if(!table || table.classList.contains('summary-table') || table.classList.contains('form-table') || table.classList.contains('styled-table')) return;
         let trs = Array.from(table.getElementsByTagName('tr'));
-        let isComplexTable = table.id.includes('dataTable') || table.innerHTML.includes('data-search');
+        let isComplexTable = table.id.includes('dataTable') || !!table.querySelector('tr[data-search]');
 
         if (!isComplexTable) {
             for(let i = 1; i < trs.length; i++) { 
@@ -1943,7 +1974,16 @@ body.dark-mode .dash-header-left img {
       });
     }
 
-    function renderReport() {
+    function indexLiveBudgetInputs() {
+      const inputs = new Map();
+      document.querySelectorAll('.bld-budget[data-id-dong]').forEach(input => {
+        if (!inputs.has(input.dataset.idDong)) inputs.set(input.dataset.idDong, input);
+      });
+      return inputs;
+    }
+
+    function renderReport(skipSearch = false) {
+      const liveBudgets = indexLiveBudgetInputs();
       let month = document.getElementById('reportMonth').value; if(!month) return;
       let tbody = document.getElementById('tableReportBody'); let html = '';
       let totalBudget = 0; let totalAdvance = 0; let projectTotals = {}; let flatItems = [];
@@ -1958,7 +1998,7 @@ body.dark-mode .dash-header-left img {
         let tk = (phieu.phongKD || "").split('-'); let phong = tk[0] ? tk[0].trim() : ''; let khoi = tk[1] ? tk[1].trim() : 'Chưa phân khối';
         
         (phieu.chiTiet || []).forEach(ct => {
-          let liveInput = document.querySelector(`.bld-budget[data-id-dong="${ct.idDong}"]`); 
+          let liveInput = liveBudgets.get(String(ct.idDong)); 
           let finalBudget = (liveInput) ? parseNumber(liveInput.value) : parseNumber(ct.nganSachDuyet?.toString() || "0");
           if (finalBudget <= 0) return; 
           
@@ -2047,11 +2087,12 @@ body.dark-mode .dash-header-left img {
       cardsHtml += `<table class="summary-table" style="margin-top:20px;"><tr><th style="text-align:left; background:#34495e; width:60%;">Thống kê ngân sách theo Dự Án</th><th style="background:#34495e;">Tổng Tiền Được Duyệt</th></tr>`;
       let countPrj = 0; for(let prj in projectTotals) { cardsHtml += `<tr><td style="text-align:left;"><b>${escapeHtml(prj)}</b></td><td style="color:var(--danger); font-size:16px;">${formatNumber(projectTotals[prj].nganSach)}</td></tr>`; countPrj++; }
       if(countPrj === 0) cardsHtml += `<tr><td colspan="2" style="text-align:center; font-weight:normal; color:#999;">Không có dữ liệu trong tháng này</td></tr>`; cardsHtml += `</table>`;
-      document.getElementById('reportSummaryCards').innerHTML = cardsHtml; applyGlobalSearch(); 
+      document.getElementById('reportSummaryCards').innerHTML = cardsHtml; if (!skipSearch) applyGlobalSearch(); 
     }
 
     function downloadExcelReport() {
       try {
+        const liveBudgets = indexLiveBudgetInputs();
         let month = document.getElementById('reportMonth').value; if(!month) { alert("Vui lòng chọn tháng muốn tải báo cáo!"); return; } let mDisplay = month.split('-')[1] + '/' + month.split('-')[0];
         let totalBudget = 0; let totalAdvance = 0; let projectSummary = {}; let itemsByProject = {}; 
         globalData.forEach(phieu => {
@@ -2063,7 +2104,7 @@ body.dark-mode .dash-header-left img {
           let tk = (phieu.phongKD || "").split('-'); let phong = tk[0] ? tk[0].trim() : ''; let khoi = tk[1] ? tk[1].trim() : 'Chưa phân khối';
           
           (phieu.chiTiet || []).forEach(ct => {
-            let liveInput = document.querySelector(`.bld-budget[data-id-dong="${ct.idDong}"]`); 
+            let liveInput = liveBudgets.get(String(ct.idDong)); 
             let finalBudget = (liveInput) ? parseNumber(liveInput.value) : parseNumber(ct.nganSachDuyet?.toString() || "0");
             if (finalBudget <= 0) return; 
             
@@ -2119,6 +2160,7 @@ body.dark-mode .dash-header-left img {
     }
 
     function recalcBLDSummary() {
+      const liveBudgets = indexLiveBudgetInputs();
       let isBLD = (currentViewRole === 'BLD' || currentViewRole === 'SUPER_ADMIN' || currentViewRole === 'BLD_GDCN'); 
       let isMKT = (currentViewRole === 'MKT' || currentViewRole === 'TPMKT'); 
       let isPTGD = (currentViewRole === 'PTGD' || currentViewRole === 'GDCN');
@@ -2138,7 +2180,7 @@ body.dark-mode .dash-header-left img {
 
           if (currentViewRole === 'GDCN' && !isManaged && !isCNQN) return;
 
-          let input = document.querySelector(`.bld-budget[data-id-dong="${item.idDong}"]`); 
+          let input = liveBudgets.get(String(item.idDong)); 
           if (input) item.nsDuyet = parseNumber(input.value);
           
           let advAmount = approvedItemAdvance(item);
@@ -2861,6 +2903,7 @@ body.dark-mode .dash-header-left img {
 
     function renderAdvanceTableByRole(role) {
       if(role !== 'MKT' && role !== 'TPMKT' && role !== 'BLD' && role !== 'SUPER_ADMIN' && role !== 'BLD_GDCN') return;
+      const liveBudgets = (role === 'BLD' || role === 'SUPER_ADMIN') ? indexLiveBudgetInputs() : new Map();
       const tb = document.getElementById('tableAdvanceBody'); 
       const allowedDXStatuses = ['PENDING_MKT', 'PENDING_TPMKT', 'PENDING_BLD', 'BLD_DRAFTING', 'APPROVED_BY_BLD'];
 
@@ -2905,7 +2948,7 @@ body.dark-mode .dash-header-left img {
 
         let totalDuyet_orig = 0; let prjNames = []; let tk = String(phieu.phongKD || "").split('-'); let phong = tk[0] ? tk[0].trim() : ''; let khoi = tk[1] ? tk[1].trim() : '';
         (phieu.chiTiet || []).forEach(ct => { 
-            let liveInput = document.querySelector(`.bld-budget[data-id-dong="${ct.idDong}"]`); 
+            let liveInput = liveBudgets.get(String(ct.idDong)); 
             let curDuyet = (role === 'BLD' || role === 'SUPER_ADMIN') && liveInput ? parseNumber(liveInput.value) : Number(ct.nganSachDuyet || 0);
             totalDuyet_orig += curDuyet; 
             if (curDuyet > 0) prjNames.push(ct.tenDuAn); 
@@ -3497,32 +3540,7 @@ function exportToTracking() {
 })();
   </script>
 
-<script>
-    document.addEventListener('contextmenu', event => event.preventDefault());
-    document.addEventListener('keydown', function(e) {
-      if (e.key === 'F12' || e.keyCode === 123 ||
-        (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'i' || e.keyCode === 73)) || 
-        (e.ctrlKey && e.shiftKey && (e.key === 'J' || e.key === 'j' || e.keyCode === 74)) || 
-        (e.ctrlKey && (e.key === 'U' || e.key === 'u' || e.keyCode === 85))
-      ) { e.preventDefault(); return false; }
-    });
-
-    setInterval(function() {
-      let before = new Date().getTime();
-      debugger; 
-      let after = new Date().getTime();
-      
-      if (after - before > 100) {
-          document.body.innerHTML = `
-            <div style="display:flex; height:100vh; width:100vw; background:#222; color:red; align-items:center; justify-content:center; font-family:sans-serif; flex-direction:column;">
-                <h1 style="font-size: 3rem;">⚠️ CẢNH BÁO BẢO MẬT</h1><h2>Phát hiện hành vi can thiệp hệ thống trái phép.</h2><p>Hệ thống đã tự động khóa kết nối của bạn.</p>
-            </div>
-          `;
-          window.globalData = null; window.API_URL = null;
-          setTimeout(() => { window.location.replace("about:blank"); }, 3000);
-      }
-    }, 1000); 
-  </script>
+<!-- V5.5: removed client-side debugger trap; backend authentication/authorization unchanged. -->
 
 <script>
     function toggleDarkMode() {
