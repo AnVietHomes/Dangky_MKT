@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Cổng Quản Trị - An Việt Homes</title>
-  <meta property="og:type" content="website" />
+<meta property="og:type" content="website" />
   <meta property="og:site_name" content="An Việt Homes" />
   <meta property="og:title" content="Cổng Quản Trị - An Việt Homes" />
   <meta property="og:description" content="Cổng quản trị MKT - Web đăng ký gói marketing và đề nghị tạm ứng hàng tháng." />
@@ -1688,13 +1688,18 @@ body.dark-mode .dash-header-left img {
 
       const task = requestQueue[0];
 
+      const controller = new AbortController();
+      const timeoutMs = task.payload.action === 'login' ? 120000 : task.payload.action === 'getDashboardData' ? 90000 : 370000;
+      const requestTimeout = setTimeout(() => controller.abort(), timeoutMs);
       fetch(API_URL, {
+        signal: controller.signal,
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(task.payload)
       })
-      .then(response => response.json())
+      .then(response => {if(!response.ok) throw new Error('HTTP '+response.status);return response.json();})
       .then(result => {
+        clearTimeout(requestTimeout);
         requestQueue.shift();
         if(result && result.code==='AUTH_REQUIRED') {
           requestQueue=[];isProcessingQueue=false;
@@ -1707,15 +1712,19 @@ body.dark-mode .dash-header-left img {
         processNextInQueue();
       })
       .catch(error => {
+        clearTimeout(requestTimeout);
+        const timedOut = controller.signal.aborted;
         console.error("Lỗi gửi dữ liệu:", error);
         if (!task.retryCount) task.retryCount = 0;
         task.retryCount++;
-        if (["getDashboardData"].includes(task.payload.action) && task.retryCount <= 3) {
+        if (!timedOut && ["getDashboardData"].includes(task.payload.action) && task.retryCount <= 1) {
           setTimeout(processNextInQueue, 1000);
         } else {
           requestQueue.shift();
-          alert(`Cảnh báo: Không thể đồng bộ đơn ${task.payload.idPhieu || ''}. Vui lòng bấm F5 kiểm tra lại!`);
-          try { if (typeof task.callback === 'function') task.callback({ success: false, message: "Lỗi mạng; chưa xác định máy chủ đã ghi hay chưa." }); } catch(e) { console.error(e); showLoading(false); }
+          const action=task.payload.action;
+          const msg=action==='login' ? (timedOut?'Máy chủ chưa phản hồi đăng nhập sau 120 giây. Vui lòng thử lại hoặc kiểm tra Executions trong Apps Script.':'Không nhận được phản hồi đăng nhập hợp lệ. Kiểm tra kết nối và backend.') : action==='getDashboardData' ? (timedOut?'Tải dữ liệu quản trị vượt quá 90 giây. Phiên đăng nhập vẫn được giữ. Vui lòng tải lại trang.':'Không tải được dữ liệu quản trị. Phiên đăng nhập vẫn được giữ.') : 'Lỗi kết nối; chưa xác định máy chủ đã ghi dữ liệu hay chưa. Kiểm tra lại trước khi thao tác tiếp.';
+          showLoading(false);
+          try { if (typeof task.callback === 'function') task.callback({success:false,message:msg}); else alert(msg); } catch(e) { console.error(e); showLoading(false); alert(msg); }
           processNextInQueue();
         }
       });
@@ -1791,12 +1800,14 @@ body.dark-mode .dash-header-left img {
     function submitAccountAdmin(event){event.preventDefault();let get=id=>accountEl(id).value,action=get('accountMode'),password=get('accountPassword'),data={username:get('accountUsername'),role:get('accountRole'),departments:get('accountDepartments'),name:get('accountName')};if(action==='updateAccount'){if(!accountSelectedV5||accountSelectedV5.username!==data.username){accountEl('accountMessage').textContent='Chọn tài khoản từ danh sách.';return;}data.version=accountSelectedV5.version;}else{if(password!==get('accountPasswordConfirm')){accountEl('accountMessage').textContent='Mật khẩu nhập lại không khớp.';return;}data.password=password;}if(!confirm('Xác nhận '+accountEl('accountSubmit').textContent+' cho '+data.username+'?'+(data.role==='SUPER_ADMIN'&&action!=='resetAccountPassword'?' Quyền toàn hệ thống.':'')))return;accountEl('accountPassword').value='';accountEl('accountPasswordConfirm').value='';saveAccountV5(action,data);}
 
     function handleLogin() {
-      showLoading(true);
+      if (requestQueue.some(t=>t.payload.action==='login')) return;
+      showLoading(true,'ĐANG XÁC THỰC...','Kiểm tra tài khoản và mật khẩu');
       callAPI("login", { username: document.getElementById('username').value, password: document.getElementById('pwdInput').value }, function(result) {
         showLoading(false);
         if (result && result.success) {
           document.getElementById('pwdInput').value='';
-          loggedInUser = result.user; localStorage.setItem("avh_admin_session", JSON.stringify(loggedInUser));
+          loggedInUser = result.user;
+          try { localStorage.setItem("avh_admin_session", JSON.stringify(loggedInUser)); } catch(e) { console.warn('Không lưu được phiên vào trình duyệt.',e); alert('Trình duyệt không cho lưu phiên; bạn có thể phải đăng nhập lại khi tải trang.'); }
           document.getElementById('loginScreen').style.display = 'none'; document.getElementById('dashboardScreen').style.display = 'flex';
           document.getElementById('userInfo').innerText = `Xin chào, ${loggedInUser.name} - ${ROLE_TITLES[loggedInUser.role] || loggedInUser.role}`;
           if (loggedInUser.role === 'SUPER_ADMIN') document.getElementById('superAdminToolbar').style.display = 'flex';
@@ -1815,7 +1826,7 @@ body.dark-mode .dash-header-left img {
     }
 
     function simulateRole(role) {
-      currentViewRole = role; showLoading(true);
+      currentViewRole = role; showLoading(true,"ĐANG TẢI DỮ LIỆU...","Đang tải bảng quản trị theo vai trò "+role);
       let isHighLevel = (role === 'MKT' || role === 'TPMKT' || role === 'BLD' || role === 'SUPER_ADMIN' || role === 'PTGD' || role === 'GDCN' || role === 'BLD_GDCN');
       
       let btnBulk = document.getElementById('btnBulkApproveAdv');
@@ -1845,7 +1856,7 @@ body.dark-mode .dash-header-left img {
             renderAdvanceTableByRole(currentViewRole); 
             if (isHighLevel) renderReport(); 
             if (typeof applyGlobalSearch === 'function') applyGlobalSearch();
-        }
+        } else { alert(result?.message || 'Không tải được dữ liệu quản trị. Vui lòng tải lại trang.'); }
       });
     }
 
